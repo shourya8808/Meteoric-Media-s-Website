@@ -13,7 +13,6 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/Inter-Variable.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/media/mic.webp" as="image">
 <link rel="stylesheet" href="css/styles.css">
 <script>document.documentElement.classList.add('js')</script>
 </head>
@@ -21,64 +20,22 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav" id="nav">
   <a class="logo" href="index.html" aria-label="Meteoric Media, home"><img src="assets/logo.svg" alt="Meteoric Media" width="1287" height="220"></a>
-  <nav id="menu" aria-label="Main">
-    <a href="podcasting.html">Podcasting</a><a href="launch.html">Launch</a><a href="blog.html">Blog</a><a href="audit.html">Free check</a>
-  </nav>
+  <nav id="menu" aria-label="Main"><div class="drop"><button type="button" aria-expanded="false" aria-controls="services-menu">Services</button><div class="panel" id="services-menu"><div><a class="big" href="podcasting.html">Podcasting</a><a href="podcasting.html#start"><b>Start a show</b><span>No podcast yet</span></a><a href="podcasting.html#grow"><b>Grow your show</b><span>Already recording</span></a></div><div><a class="big" href="launch.html">Launch</a><a href="launch.html#launch-video"><b>Launch video</b><span>The film for the day</span></a><a href="launch.html#x-amplification"><b>X amplification</b><span>The people who carry it</span></a></div></div></div><a href="blog.html">Blog</a><a href="audit.html">Free check</a></nav>
   <a class="btn small" data-book href="mailto:shourya@meteoricmedia.in?subject=Book%20a%20call%20with%20Meteoric%20Media"><span data-t="Book a call">Book a call</span></a>
   <button class="burger" type="button" aria-expanded="false" aria-controls="menu"><span class="sr">Menu</span><i></i><i></i></button>
 </header>
 
 <main id="main">
-<section class="story" id="top" data-shapes="mic,globe">
-  <div class="pin">
-    <canvas class="world" role="img" aria-label="A microphone made of particles becomes the Earth"></canvas>
-    <div class="beats">
-      <div class="beat"><h1>You talk.<br>People listen.</h1><p>We start podcasts from zero, and grow the ones that deserve more listeners.</p><div class="actions"><a class="btn" data-book href="mailto:shourya@meteoricmedia.in?subject=Book%20a%20call%20with%20Meteoric%20Media"><span data-t="Book a call">Book a call</span></a><a class="btn ghost" href="#paths"><span data-t="See how it works">See how it works</span></a></div></div>
-      <div class="beat"><h2>Recording it is the easy part.</h2><p>Getting it heard is the work. We cut, package and place every episode, so it reaches people who have never heard of you.</p></div>
-    </div>
-  </div>
-</section>
+<div class="stage">
+<canvas class="world" aria-hidden="true"></canvas>
+<div class="rail" aria-hidden="true"></div>
+<section class="sc left first" id="top" data-shape="mic" data-at=".42,-.02,.3,1.25" data-phone="0,.72,0,.95"><div class="sc-in"><h1>You talk.<br>People listen.</h1><p>For venture funds and tech companies with something worth hearing.</p><div class="rows"><a href="#start"><b>Start a show</b><span>No podcast yet</span></a><a href="#grow"><b>Grow your show</b><span>Already recording</span></a></div></div></section>
+<section class="sc right" id="start" data-shape="mark" data-at="-.42,0,.1,1.15" data-phone="0,1.05,0,.85"><div class="sc-in"><h2>Start a show</h2><p>You don’t have a podcast yet. We build it from zero, and get it watched.</p><ul class="lines"><li>The idea, name and format</li><li>The look, the cover and the set</li><li>First episodes, planned and edited</li><li>Clips and posts for every episode</li></ul><div class="actions"><a class="btn" data-book href="mailto:shourya@meteoricmedia.in?subject=Start%20and%20Scale"><span data-t="Start a show">Start a show</span></a></div></div></section>
+<section class="sc left" id="grow" data-shape="wave" data-at=".36,0,-.4,.86" data-phone="0,1,0,.58"><div class="sc-in"><h2>Grow your show</h2><p>You have a podcast. Not enough people know it exists.</p><ul class="lines"><li>Five short clips per episode</li><li>Two highlight videos with thumbnails</li><li>One article for search</li><li>A calendar and a monthly report</li></ul><div class="actions"><a class="btn" data-book href="mailto:shourya@meteoricmedia.in?subject=Amplify%20and%20Scale"><span data-t="Grow your show">Grow your show</span></a></div></div></section>
+<section class="sc high" data-shape="frames" data-at="0,-.46,0,1.4" data-phone="0,-.25,0,.6"><div class="sc-in"><h2>One hour in. Eight posts out.</h2><p>The best parts are buried in the hour. We dig them out.</p></div></section>
+<section class="sc left" id="distribution" data-shape="globe" data-at=".44,0,0,1.5" data-phone="0,.72,0,.95" data-floor="0"><div class="sc-in"><h2>Then we place it.</h2><p>Same idea, a different cut for each place.</p><ul class="lines two"><li><b>YouTube</b> Episodes and highlights</li><li><b>Shorts, Reels, TikTok</b> One idea per clip</li><li><b>LinkedIn</b> Posts in your partners’ voice</li><li><b>X</b> The sharpest thirty seconds</li><li><b>Your site</b> Articles that keep getting found</li><li><b>Your guests</b> A kit, so they share it too</li></ul></div></section>
 
-<section class="pod" id="episode">
-  <div class="pin">
-    <div class="pod-copy">
-      <h2 class="on">You talk for an hour.</h2><h2>The best parts are buried in it.</h2><h2>We dig them out.</h2><h2>One episode. Eight things to post.</h2>
-    </div>
-    <canvas class="pieces" role="img" aria-label="One podcast episode, drawn as a sound wave, breaks apart into five short clips, two highlight videos and one article"></canvas>
-    <div class="pod-foot"><p>Five short clips, two highlight videos with thumbnails, and an article. That is a typical set from every episode.</p></div>
-  </div>
-</section>
-
-<section class="ways two" id="paths">
-  <h2 class="rv">Where are you starting from?</h2>
-  <div class="ways-grid">
-    <article class="way rv"><div class="film" data-img="mic" data-fy="0.22" data-drift data-dim=".95"></div><div class="way-in"><h3>Start &amp; Scale</h3><p>You don’t have a podcast yet. We build it from zero and get it watched.</p><ul><li>The idea, name and format</li><li>The look, the cover and the set</li><li>First episodes, planned and edited</li><li>Clips and posts for every episode</li></ul><a class="btn ghost" data-book href="mailto:shourya@meteoricmedia.in?subject=Start%20%26%20Scale"><span data-t="Start a show">Start a show</span></a></div></article>
-    <article class="way rv"><div class="film" data-img="p-dist"  data-drift data-dim=".95"></div><div class="way-in"><h3>Amplify &amp; Scale</h3><p>You have a podcast. Not enough people know it exists.</p><ul><li>Five short clips per episode</li><li>Two highlight videos with thumbnails</li><li>One article for search</li><li>A calendar and a monthly report</li></ul><a class="btn ghost" data-book href="mailto:shourya@meteoricmedia.in?subject=Amplify%20%26%20Scale"><span data-t="Grow your show">Grow your show</span></a></div></article>
-  </div>
-</section>
-
-<section class="how" id="what">
-  <div class="how-copy">
-    <h2 class="rv">From one recording to everywhere.</h2>
-    <ol class="steps">
-      <li class="on"><button type="button" aria-expanded="true"><b>The show</b><span>Strategy</span></button><div><p>Who it is for, what it is about, and why someone would come back for a second episode.</p></div></li>
-      <li><button type="button" aria-expanded="false"><b>The edit</b><span>Production</span></button><div><p>The full episode, tightened. Clean sound, a strong open, and no ten minute warm up.</p></div></li>
-      <li><button type="button" aria-expanded="false"><b>The packaging</b><span>Clicks</span></button><div><p>Titles and thumbnails that make a clear promise. You see options for each, and you choose.</p></div></li>
-      <li><button type="button" aria-expanded="false"><b>The cuts</b><span>Reach</span></button><div><p>Five clips, two highlights and an article from every episode, plus a kit that makes it easy for your guest to share.</p></div></li>
-    </ol>
-  </div>
-  <div class="film stage" data-imgs="mic,grass,plume,p-dist" data-img="mic" data-arrive=".25" data-speed=".95" data-drift></div>
-</section>
-
-<section class="places" id="distribution">
-  <h2 class="rv">Same idea. A different cut for each place.</h2>
-  <div class="places-in"><article class="cell reframe rv">
-      <div class="phone" data-shape="tall"><video muted loop playsinline preload="none" poster="assets/media/p-dist.webp" data-src="assets/media/p-dist.mp4" aria-hidden="true"></video><p class="cap" aria-hidden="true"></p><i class="bar"></i></div>
-      <div class="cell-foot"><h3>One clip, cut for every place.</h3><div class="pick" role="group" aria-label="Shape of the clip"><button type="button" data-shape="tall" aria-pressed="true">Shorts</button><button type="button" data-shape="square" aria-pressed="false">Feed</button><button type="button" data-shape="wide" aria-pressed="false">YouTube</button></div></div>
-    </article><ul class="rv"><li><b>YouTube</b><span>The full episode, and highlights that lead people to it.</span></li><li><b>Shorts, Reels and TikTok</b><span>One idea per clip, with captions and a strong first line.</span></li><li><b>LinkedIn</b><span>Posts in your partners’ and founders’ own voices.</span></li><li><b>X</b><span>The sharpest thirty seconds, and the argument around it.</span></li><li><b>Your website</b><span>Articles that keep getting found long after the post is gone.</span></li><li><b>Your guests</b><span>A kit with clips and copy, so they share it too.</span></li></ul></div>
-</section>
-
-<section class="promise" id="report">
+<section class="solid promise" id="report">
   <div class="promise-top"><h2 class="rv">We won’t promise you views.</h2>
   <p class="rv">Anyone who does is guessing. We promise the work, the quality and the dates. Then every month we show you where people stayed, where they left, and what we change because of it.</p></div>
   <div class="chart rv">
@@ -88,16 +45,8 @@
     <p class="note" aria-live="polite"></p>
   </div>
 </section>
-
-<section class="teaser" id="check">
-  <div class="film" data-img="mic" data-fy=".3" data-drift data-hold=".46" data-arrive=".3" data-speed=".5"></div>
-  <div class="teaser-in">
-    <h2 class="rv">How clearly can people see your show?</h2>
-    <div class="rv"><p>Seven questions, about a minute. You get a score, and the three things we would fix first.</p><a class="btn" href="audit.html"><span data-t="Check your podcast">Check your podcast</span></a></div>
-  </div>
-</section>
-
-<section class="faq" id="questions">
+<section class="sc left" id="check" data-shape="mic" data-at=".5,.05,.2,1.15" data-phone="0,.72,0,.95"><div class="sc-in"><h2>How clearly can people see your show?</h2><p>Seven questions, about a minute. You get a score, and the three things we would fix first.</p><div class="actions"><a class="btn" href="audit.html"><span data-t="Check your podcast">Check your podcast</span></a></div></div></section>
+<section class="solid faq" id="questions">
   <h2 class="rv">About podcasting.</h2>
   <div class="rv">
     <details name="faq" open><summary>We already have an editor. Is that a problem?</summary><div><p>No. Your team can keep recording and editing the full episode. We start when it is finished and replace nothing in your workflow.</p></div></details>
@@ -107,22 +56,16 @@
     <details name="faq"><summary>How fast do we get everything back?</summary><div><p>Five business days from your finished episode to a full set, ready for your approval.</p></div></details>
   </div>
 </section>
-
-<section class="closing" id="contact">
-  <div class="film" data-img="earth" data-video="earth" data-fy="0" data-dim=".95" data-arrive=".4"></div>
-  <div class="closing-copy rv">
-    <h2>Say something worth hearing.</h2>
-    <div class="actions"><a class="btn" data-book href="mailto:shourya@meteoricmedia.in?subject=Book%20a%20call%20with%20Meteoric%20Media"><span data-t="Book a call">Book a call</span></a><button class="btn ghost copy" type="button" data-email="shourya@meteoricmedia.in"><span data-t="Copy our email" aria-live="polite">Copy our email</span></button></div>
-  </div>
-</section>
+<section class="sc low" id="contact" data-shape="mark" data-at="0,.62,0,1.25" data-phone="0,.72,0,.95"><div class="sc-in"><h2 class="huge">Say something worth hearing.</h2><div class="actions"><a class="btn" data-book href="mailto:shourya@meteoricmedia.in?subject=Book%20a%20call%20with%20Meteoric%20Media"><span data-t="Book a call">Book a call</span></a><button class="btn ghost copy" type="button" data-email="shourya@meteoricmedia.in"><span data-t="Copy our email" aria-live="polite">Copy our email</span></button></div></div></section>
+</div>
 </main>
 <footer>
   <div class="foot">
     <div class="foot-a"><p>Podcasting and launches for venture funds and tech companies.</p><a href="mailto:shourya@meteoricmedia.in">shourya@meteoricmedia.in</a></div>
-    <nav aria-label="Footer"><div><a href="podcasting.html">Podcasting</a><a href="launch.html">Launch</a><a href="launch.html#x-amplification">X amplification</a></div><div><a href="blog.html">Blog</a><a href="audit.html">Free podcast check</a><a href="index.html#process">How it works</a><a href="index.html#questions">Questions</a></div></nav>
+    <nav aria-label="Footer"><div><b>Services</b><a href="podcasting.html">Podcasting</a><a href="launch.html#launch-video">Launch video</a><a href="launch.html#x-amplification">X amplification</a></div><div><b>More</b><a href="blog.html">Blog</a><a href="audit.html">Free podcast check</a><a href="index.html#questions">Questions</a></div></nav>
   </div>
   <canvas class="wordmark" role="img" aria-label="Meteoric Media"></canvas>
-  <div class="legal"><span>© <span id="year">2026</span> Meteoric Media</span><span>Launch, crowd and Earth footage: NASA. No endorsement implied.</span><a href="#top">Back to top</a></div>
+  <div class="legal"><span>© <span id="year">2026</span> Meteoric Media</span><a href="#top">Back to top</a></div>
 </footer>
 <div class="wipe" aria-hidden="true"></div>
 <script src="js/main.js" defer></script>

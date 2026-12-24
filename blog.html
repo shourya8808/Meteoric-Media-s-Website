@@ -13,7 +13,6 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/Inter-Variable.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/media/mic.webp" as="image">
 <link rel="stylesheet" href="css/styles.css">
 <script>document.documentElement.classList.add('js')</script>
 </head>
@@ -21,31 +20,27 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav" id="nav">
   <a class="logo" href="index.html" aria-label="Meteoric Media, home"><img src="assets/logo.svg" alt="Meteoric Media" width="1287" height="220"></a>
-  <nav id="menu" aria-label="Main">
-    <a href="podcasting.html">Podcasting</a><a href="launch.html">Launch</a><a href="blog.html">Blog</a><a href="audit.html">Free check</a>
-  </nav>
+  <nav id="menu" aria-label="Main"><div class="drop"><button type="button" aria-expanded="false" aria-controls="services-menu">Services</button><div class="panel" id="services-menu"><div><a class="big" href="podcasting.html">Podcasting</a><a href="podcasting.html#start"><b>Start a show</b><span>No podcast yet</span></a><a href="podcasting.html#grow"><b>Grow your show</b><span>Already recording</span></a></div><div><a class="big" href="launch.html">Launch</a><a href="launch.html#launch-video"><b>Launch video</b><span>The film for the day</span></a><a href="launch.html#x-amplification"><b>X amplification</b><span>The people who carry it</span></a></div></div></div><a href="blog.html">Blog</a><a href="audit.html">Free check</a></nav>
   <a class="btn small" data-book href="mailto:shourya@meteoricmedia.in?subject=Book%20a%20call%20with%20Meteoric%20Media"><span data-t="Book a call">Book a call</span></a>
   <button class="burger" type="button" aria-expanded="false" aria-controls="menu"><span class="sr">Menu</span><i></i><i></i></button>
 </header>
 
 <main id="main">
-<section class="blog-list" id="top"><h1 class="rv">Plain advice on getting good work seen.</h1><ul class="posts all"><li class="post big rv"><a href="blog-nobody-is-looking.html"><div class="film" data-img="mic" data-fy=".25" data-drift data-dim=".95"></div><div class="post-in"><h3>Nobody is looking for your podcast</h3><p>Good shows stay small because they are packaged for people who already care. Here is how to package one for people who don’t.</p><span>Podcasting, 4 min read</span></div></a></li><li class="post rv"><a href="blog-first-two-seconds.html"><div class="film" data-img="plume" data-fy=".5" data-drift data-dim=".95"></div><div class="post-in"><h3>Your launch film has two seconds</h3><p>Nobody sits down to watch a launch film. They are scrolling past it. What to put in the opening, and what to leave out.</p><span>Launch, 3 min read</span></div></a></li><li class="post rv"><a href="blog-x-amplification.html"><div class="film" data-img="fly" data-fy=".5" data-drift data-dim=".95"></div><div class="post-in"><h3>What X amplification is, and what it isn’t</h3><p>It is not bots, and it is not luck. A plain explanation of how a launch gets in front of the right people on X.</p><span>Launch, 4 min read</span></div></a></li></ul></section>
-
-<section class="closing" id="contact">
-  <div class="film" data-img="earth" data-video="earth" data-fy="0" data-dim=".95" data-arrive=".4"></div>
-  <div class="closing-copy rv">
-    <h2>Rather just talk?</h2>
-    <div class="actions"><a class="btn" data-book href="mailto:shourya@meteoricmedia.in?subject=Book%20a%20call%20with%20Meteoric%20Media"><span data-t="Book a call">Book a call</span></a><button class="btn ghost copy" type="button" data-email="shourya@meteoricmedia.in"><span data-t="Copy our email" aria-live="polite">Copy our email</span></button></div>
-  </div>
-</section>
+<div class="stage">
+<canvas class="world" aria-hidden="true"></canvas>
+<div class="rail" aria-hidden="true"></div>
+<section class="sc left first short" id="top" data-shape="galaxy" data-at=".3,.1,.3,1.3" data-phone="0,.72,0,.95" data-floor="0"><div class="sc-in"><h1>Plain advice on getting good work seen.</h1></div></section>
+<section class="solid blog-home"><ul class="plist"><li class="rv"><a href="blog-nobody-is-looking.html"><h3>Nobody is looking for your podcast</h3><p>Good shows stay small because they are packaged for people who already care. Here is how to package one for people who don’t.</p><span>Podcasting, 4 min read</span></a></li><li class="rv"><a href="blog-first-two-seconds.html"><h3>Your launch film has two seconds</h3><p>Nobody sits down to watch a launch film. They are scrolling past it. What to put in the opening, and what to leave out.</p><span>Launch, 3 min read</span></a></li><li class="rv"><a href="blog-x-amplification.html"><h3>What X amplification is, and what it isn’t</h3><p>It is not bots, and it is not luck. A plain explanation of how a launch gets in front of the right people on X.</p><span>Launch, 4 min read</span></a></li></ul></section>
+<section class="sc low" id="contact" data-shape="mark" data-at="0,.62,0,1.25" data-phone="0,.72,0,.95"><div class="sc-in"><h2 class="huge">Rather just talk?</h2><div class="actions"><a class="btn" data-book href="mailto:shourya@meteoricmedia.in?subject=Book%20a%20call%20with%20Meteoric%20Media"><span data-t="Book a call">Book a call</span></a><button class="btn ghost copy" type="button" data-email="shourya@meteoricmedia.in"><span data-t="Copy our email" aria-live="polite">Copy our email</span></button></div></div></section>
+</div>
 </main>
 <footer>
   <div class="foot">
     <div class="foot-a"><p>Podcasting and launches for venture funds and tech companies.</p><a href="mailto:shourya@meteoricmedia.in">shourya@meteoricmedia.in</a></div>
-    <nav aria-label="Footer"><div><a href="podcasting.html">Podcasting</a><a href="launch.html">Launch</a><a href="launch.html#x-amplification">X amplification</a></div><div><a href="blog.html">Blog</a><a href="audit.html">Free podcast check</a><a href="index.html#process">How it works</a><a href="index.html#questions">Questions</a></div></nav>
+    <nav aria-label="Footer"><div><b>Services</b><a href="podcasting.html">Podcasting</a><a href="launch.html#launch-video">Launch video</a><a href="launch.html#x-amplification">X amplification</a></div><div><b>More</b><a href="blog.html">Blog</a><a href="audit.html">Free podcast check</a><a href="index.html#questions">Questions</a></div></nav>
   </div>
   <canvas class="wordmark" role="img" aria-label="Meteoric Media"></canvas>
-  <div class="legal"><span>© <span id="year">2026</span> Meteoric Media</span><span>Launch, crowd and Earth footage: NASA. No endorsement implied.</span><a href="#top">Back to top</a></div>
+  <div class="legal"><span>© <span id="year">2026</span> Meteoric Media</span><a href="#top">Back to top</a></div>
 </footer>
 <div class="wipe" aria-hidden="true"></div>
 <script src="js/main.js" defer></script>
