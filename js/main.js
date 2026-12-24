@@ -100,6 +100,86 @@ function warp(cv) {
   let once = false; tick(dt => { if (!live || (calm && once)) return; once = true; sp += ((.045 + Math.min(.55, Math.abs(velocity) * .006)) - sp) * .08; z += dt * sp; gl.uniform1f(uz, z % 1); gl.uniform1f(ul, .05 + sp * .55); gl.uniform1f(ua, cv.width / cv.height); gl.uniform2f(uc, phone.matches ? .1 : .42, .18); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.LINES, 0, N * Q * 2); });
 }
 
+/* ---------- World: 50,000 particles that take the shape of whatever you point at.
+   Three shapes at a time. `s` runs from -1 (left shape) through 0 (middle) to 1 (right shape) ---------- */
+const clouds = {}, cloud = n => clouds[n] ||= new Promise((ok, no) => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, N = d.length / 12, p = new Uint16Array(N * 3), q = new Uint8Array(N * 4), g = k => d[(k / 3 | 0) * 4 + k % 3]; for (let j = 0; j < N; j++) { const o = j * 9; for (let a = 0; a < 3; a++) { p[j * 3 + a] = g(o + a) * 256 + g(o + 3 + a); q[j * 4 + a] = g(o + 6 + a); } } ok({ p, q, N }); }; i.onerror = no; i.src = `assets/points/${n}.png`; });
+const MODES = { mark: 0, rocket: 1, mic: 2, net: 3, globe: 4 };
+const WV = `attribute vec3 a0,a1,a2;attribute vec4 b0,b1,b2,e;
+uniform float s,t,burst,px,asp,ms,fuel,k0;uniform vec3 mode;uniform mat3 r0,r1,r2;uniform vec4 o0,o1,o2;uniform vec2 m;
+varying vec3 c;varying float v;
+vec3 fx(float k,vec3 p,out float g,out float h){h=0.;float a=e.x*6.2832;
+ if(k<.5){g=.34;float w=t*.05*(.4+e.y);p.xz=mat2(cos(w),-sin(w),sin(w),cos(w))*p.xz;return p+.05*sin(t*.6+e.xyz*20.);}
+ if(k<1.5){float q=fract(t*(.7+e.x*.9)+e.y),w=.05+q*(.13+.24*fuel)*(.4+e.z);g=pow(1.-q,1.4)*(1.+1.5*fuel);h=1.-q*.7;return vec3(cos(a*7.)*w,-1.17-q*(.55+2.6*fuel),sin(a*7.)*w);}
+ if(k<2.5){float n=floor(e.y*5.)/5.,q=fract(t*.17+n),r=.55+q*2.1;g=(1.-q)*.75;return vec3(cos(a)*r,.42+.05*sin(a*6.+t*3.)*(1.-q),sin(a)*r);}
+ if(k<3.5){float q=fract(t*(.22+e.x*.3)+e.y);g=.25+1.5*q*(1.-q)*4.;h=.45;return p*q;}
+ g=.4;return p*(1.02+.07*fract(t*.2+e.y));}
+void one(vec3 a,vec4 b,float k,mat3 r,vec4 o,out vec3 p,out float g,out float h){
+ p=(a*2.-1.)*3.;h=0.;vec3 n=b.xyz*2.-1.;
+ if(e.w>.5){p=fx(k,p,g,h);p=r*p;}
+ else{p=r*p;float l=length(n);if(l<.4)g=.3;else{n=normalize(r*n);float f=smoothstep(-.12,.3,n.z);g=(.035+1.5*pow(max(dot(n,normalize(vec3(-.86,.42,.2))),0.),2.6)+1.25*pow(max(dot(n,normalize(vec3(.95,.2,-.05))),0.),3.))*mix(.1,1.,f);}}
+ p=p*o.w+o.xyz;}
+void main(){vec3 p,q;float g,h,g2,h2;one(a0,b0,mode.x,r0,o0,p,g,h);
+ float f=smoothstep(e.z*.45,e.z*.45+.55,abs(s));
+ if(f>0.){if(s<0.)one(a1,b1,mode.y,r1,o1,q,g2,h2);else one(a2,b2,mode.z,r2,o2,q,g2,h2);p=mix(p,q,f);g=mix(g,g2,f);h=mix(h,h2,f);
+  float w=4.*f*(1.-f);p+=w*(.42*vec3(sin(p.y*3.1+t*1.3+e.x*5.),cos(p.x*2.7-t*1.1+e.y*5.),sin(p.x*2.3+p.y*1.9+t)));g+=w*.12;}
+ vec3 d=normalize(vec3(e.x-.5,e.y-.5,e.z-.35)+p*.12);p+=d*burst*burst*(2.+7.*e.x)+vec3(0.,0.,burst*2.6);
+ float z=5.2-p.z;v=z>.15?1.:0.;vec2 n=p.xy*vec2(1.9/asp,1.9)/z;
+ vec2 k=(n-m)*vec2(asp,1.);float dd=dot(k,k),im=exp(-dd*16.)*ms;n+=normalize(k+1e-4)*im*.13/vec2(asp,1.);
+ gl_Position=vec4(n,0.,1.);gl_PointSize=v*px*(.75+.7*e.x+.5*h+im)*5.2/max(z,.6);
+ vec3 cool=mix(vec3(.80,.88,1.),vec3(1.,.96,.9),e.y);c=mix(cool,mix(vec3(1.,.20,.03),vec3(1.,.72,.36),h*h*h),min(1.,h*2.2))*(g+im*.5)*(1.-.45*min(1.,burst))*k0;}`;
+/* The floor: a field of dots that carries sound under the microphone and light under the rocket */
+const FV = `attribute vec2 a;uniform float t,asp,px,mic,roc,mk,vis,ox,fuel;varying vec3 c;varying float v;uniform vec2 m;
+void main(){float z=mix(2.6,-15.,a.y*a.y),x=a.x*(6.+(5.2-z)*1.05);vec2 q=vec2(x-ox*1.3,z+.2);float r=length(q);
+ float h=.10*sin(x*.8+t*.6)*cos(z*.7-t*.45)+.07*sin(x*1.9-z*1.3+t*.9);
+ float ring=sin(r*4.2-t*4.4)*exp(-r*.24)*mic;h+=ring*.24+roc*.16*sin(r*2.4-t*6.)*exp(-r*.5)*fuel;
+ vec2 w=vec2(x-m.x*asp*(5.2-z)/1.9,z-1.6);h+=.2*exp(-dot(w,w)*.55);
+ float d=5.2-z,y=-1.5+h;v=d>.4?1.:0.;gl_Position=vec4(x*1.9/asp/d,y*1.9/d,0.,1.);gl_PointSize=px*v*(1.1+1.7*max(0.,h*2.6))*5.2/d;
+ float far=smoothstep(-15.,-5.,z)*smoothstep(3.,.4,z);float b=(.2+max(0.,h)*2.4+max(0.,ring)*1.6)*far*vis;
+ vec3 e=vec3(1.,.27,.05)*exp(-r*r*.16)*roc*(2.4+2.4*fuel)*far*vis;c=vec3(.82,.88,1.)*b*(1.-.4*roc)+e*(.35+max(0.,h)*2.)+vec3(.8,.87,1.)*exp(-r*r*.2)*.22*mk*far*vis;}`;
+function world(cv, names, place) {
+  const gl = cv.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' }), W = { s: 0, to: 0, burst: calm ? 0 : 1, burstTo: 0, lift: 0, fuel: .25, rate: 1.15, ready: false }; if (!gl) return W;
+  const sh = (t, x) => { const o = gl.createShader(t); gl.shaderSource(o, x); gl.compileShader(o); return o; }, pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, WV)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec3 c;varying float v;void main(){float d=length(gl_PointCoord-.5);float a=smoothstep(.5,.18,d)*v;gl_FragColor=vec4(c*a,1.);}')); gl.linkProgram(pr); gl.useProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return W;
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); const u = n => gl.getUniformLocation(pr, n), U = {}; for (const n of ['s', 't', 'burst', 'px', 'asp', 'ms', 'fuel', 'mode', 'r0', 'r1', 'r2', 'o0', 'o1', 'o2', 'm']) U[n] = u(n);
+  U.k0 = u('k0'); gl.uniform3f(U.mode, ...names.map(n => MODES[n])); let live = false, M = [9, 9], T = [9, 9], ms = 0, yaw = 0, pit = 0, N = 0, asp = 1, px = 2, once = false;
+  const fl = gl.createProgram(); gl.attachShader(fl, sh(gl.VERTEX_SHADER, FV)); gl.attachShader(fl, sh(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec3 c;varying float v;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(c*smoothstep(.5,.2,d)*v,1.);}')); gl.linkProgram(fl); const F = {}; for (const n of ['t', 'asp', 'px', 'mic', 'roc', 'mk', 'vis', 'ox', 'fuel', 'm']) F[n] = gl.getUniformLocation(fl, n);
+  const gx = phone.matches ? 90 : 210, gz = phone.matches ? 80 : 120, grid = new Float32Array(gx * gz * 2); for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) { grid[(j * gx + i) * 2] = (i + (j % 2) * .5) / gx * 2 - 1; grid[(j * gx + i) * 2 + 1] = j / gz; } const gb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, gb); gl.bufferData(gl.ARRAY_BUFFER, grid, gl.STATIC_DRAW); const fa = gl.getAttribLocation(fl, 'a'), bind = [];
+  const size = () => { const s = Math.min(devicePixelRatio || 1, 2), r = Math.min(1, 2560 / (cv.clientWidth * s)); cv.width = Math.max(1, cv.clientWidth * s * r); cv.height = Math.max(1, cv.clientHeight * s * r); gl.viewport(0, 0, cv.width, cv.height); asp = cv.width / cv.height; px = Math.max(1.5, cv.height / (phone.matches ? 600 : 560)); }; size(); on(window, 'resize', size);
+  Promise.all(names.map(cloud)).then(cs => {
+    if (!cv.isConnected) return; const buf = (d, name, n, type) => { const l = gl.getAttribLocation(pr, name), b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); if (l >= 0) bind.push([l, b, n, type]); };
+    cs.forEach((c, i) => { buf(c.p, 'a' + i, 3, gl.UNSIGNED_SHORT); buf(c.q, 'b' + i, 4, gl.UNSIGNED_BYTE); }); N = cs[0].N; const e = new Uint8Array(N * 4); for (let j = 0; j < N; j++) { e[j * 4] = Math.random() * 256; e[j * 4 + 1] = Math.random() * 256; e[j * 4 + 2] = Math.random() * 256; e[j * 4 + 3] = j % 5 ? 0 : 255; } buf(e, 'e', 4, gl.UNSIGNED_BYTE); if (phone.matches) N = Math.round(N * .56); W.ready = true;
+  }).catch(() => {});
+  see(cv, x => { live = x; }); on(cv.parentElement, 'pointermove', e => { const b = cv.getBoundingClientRect(); T = [(e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2]; if (M[0] === 9) M = T.slice(); ms = 1; });
+  const rot = (y, x, z) => { const [a, b, c, d, e, f] = [Math.cos(y), Math.sin(y), Math.cos(x), Math.sin(x), Math.cos(z), Math.sin(z)]; return [e * a + f * d * b, f * c, -e * b + f * d * a, -f * a + e * d * b, e * c, f * b + e * d * a, c * b, -d, c * a]; };
+  const spin = { mark: t => rot(.42 * Math.sin(t * .45) + yaw * .7, .1 + pit * .4, 0), mic: t => rot(t * .32 + yaw, .1 + pit * .3, -.2), rocket: t => rot(t * .4 + yaw, .12 + pit * .3, -.3 * (1 - W.lift)), net: t => rot(.22 * Math.sin(t * .3) + yaw * .5, .12 + pit * .4, 0), globe: t => rot(-t * .16 + yaw, .3 + pit * .3, .2) };
+  tick((dt, t) => {
+    if (!live || !N || (calm && once)) return; once = true; const go = (k, a, b, r) => a + clamp(b - a, -dt * r, dt * r); W.s = calm ? W.to : go(0, W.s, W.to, W.rate); W.burst += (W.burstTo - W.burst) * Math.min(1, dt * (W.burstTo ? 2 : 1.9));
+    M[0] += (T[0] - M[0]) * .12; M[1] += (T[1] - M[1]) * .12; ms *= .985; if (T[0] < 8) { yaw += (T[0] * .55 - yaw) * .05; pit += (-T[1] * .3 - pit) * .05; }
+    const pl = place(asp, W), f = Math.abs(W.s), has = n => (names[0] === n ? 1 - f : 0) + (names[1] === n && W.s < 0 ? f : 0) + (names[2] === n && W.s > 0 ? f : 0), ox = pl[0][0] * (1 - f) + (W.s < 0 ? pl[1][0] : pl[2][0]) * f;
+    gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(fl); for (const b of bind) gl.disableVertexAttribArray(b[0]); gl.bindBuffer(gl.ARRAY_BUFFER, gb); gl.enableVertexAttribArray(fa); gl.vertexAttribPointer(fa, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(F.t, t % 1000); gl.uniform1f(F.asp, asp); gl.uniform1f(F.px, px * 1.25); gl.uniform1f(F.mic, has('mic')); gl.uniform1f(F.roc, has('rocket') * Math.exp(-W.lift * 2.6)); gl.uniform1f(F.mk, has('mark')); gl.uniform1f(F.vis, (1 - clamp(W.burst)) * (1 - .8 * Math.max(has('net'), has('globe')))); gl.uniform1f(F.ox, ox); gl.uniform1f(F.fuel, W.fuel); gl.uniform2f(F.m, M[0] === 9 ? 9 : M[0], 0); gl.drawArrays(gl.POINTS, 0, gx * gz);
+    gl.useProgram(pr); gl.disableVertexAttribArray(fa); for (const [l, b, n, y] of bind) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, y, true, 0, 0); } gl.uniform1f(U.k0, 1); gl.uniform1f(U.s, W.s); gl.uniform1f(U.t, t % 1000); gl.uniform1f(U.burst, W.burst); gl.uniform1f(U.px, px); gl.uniform1f(U.asp, asp); gl.uniform1f(U.ms, calm ? 0 : ms); gl.uniform1f(U.fuel, W.fuel); gl.uniform2f(U.m, ...M); names.forEach((n, i) => { gl.uniformMatrix3fv(U['r' + i], false, spin[n](t)); gl.uniform4f(U['o' + i], ...pl[i]); }); gl.drawArrays(gl.POINTS, 0, N); /* glow: a tenth of the points again, large and faint */ gl.uniform1f(U.px, px * 9); gl.uniform1f(U.k0, .045); gl.drawArrays(gl.POINTS, 0, N / 10 | 0);
+  });
+  return W;
+}
+
+/* ---------- Ripple: what one post does alone, and what it does amplified. A picture of the idea, not a forecast ---------- */
+function ripple(el) {
+  const cv = $('canvas', el), c = cv.getContext('2d'), b = $$('.pick button', el), note = $('.rip-note', el); let W, H, k, dots, waves = [], live = false, amp = true, nx, next = 0;
+  const people = Array.from({ length: 17 }, (_, i) => [.5 + .47 * Math.cos(i * 2.4) * Math.sqrt((i + 3) / 20), .5 + .44 * Math.sin(i * 2.4) * Math.sqrt((i + 3) / 20)]);
+  const size = () => { k = Math.min(devicePixelRatio || 1, 2, 2560 / innerWidth); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * k; cv.height = H * k; const g = Math.max(9, W / 128); nx = Math.floor(W / g); const ny = Math.floor(H / g); dots = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) dots.push([(i + .5) * W / nx, (j + .5) * H / ny]); };
+  const post = (x = W / 2, y = H / 2) => { waves = [{ x, y, t: 0, r: W * (amp ? .3 : .13), v: 1 }]; if (amp) people.forEach(([a, d], i) => waves.push({ x: a * W, y: d * H, t: -.35 - Math.hypot(a * W - x, d * H - y) / W * 2.6 - i * .02, r: W * .2, v: .9, who: 1 })); next = amp ? 6.4 : 3.6; };
+  const set = i => { amp = i === 1; b.forEach((x, j) => x.setAttribute('aria-pressed', i === j)); note.textContent = amp ? 'Posted with people behind it. The right accounts share it while it is still news.' : 'Posted alone. Your followers see it, a few react, and the feed moves on.'; post(); };
+  size(); on(window, 'resize', size); see(el, x => { live = x; }, { threshold: .2 }); b.forEach((x, i) => on(x, 'click', () => set(i))); on(cv, 'click', e => { const r = cv.getBoundingClientRect(); post(e.clientX - r.left, e.clientY - r.top); }); set(0); let shown = 0;
+  tick(dt => {
+    if (!live) return; next -= dt; for (const w of waves) w.t += dt; if (next < 0) { if (++shown === 2 && !el.dataset.held) { set(1); } else post(); }
+    c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); c.fillStyle = '#fff'; const g = W / nx;
+    for (const [x, y] of dots) { let e = 0; for (const w of waves) { if (w.t <= 0) continue; const d = Math.hypot(x - w.x, y - w.y), f = w.r * ease(clamp(w.t / 2.2)), fade = clamp(1 - (w.t - (w.who ? 2.4 : 1.6)) / 2); if (fade <= 0) continue; if (d < f) e += w.v * fade * ((w.who ? .42 : .2) + .8 * Math.exp(-(((d - f) / (g * 3.2)) ** 2))) * (1 - d / w.r * .55); } e = Math.min(1, calm ? (amp ? .7 : .1) : e); const r = g * (.075 + .36 * Math.sqrt(e)); c.globalAlpha = .2 + .8 * e; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); }
+    c.globalAlpha = 1;
+  });
+  b.forEach(x => on(x, 'click', () => { el.dataset.held = 1; }));
+}
+
 /* ---------- One episode: a sound wave that comes apart into the things you post ---------- */
 function episode(cv) {
   const c = cv.getContext('2d'), pics = ['p-dist', 'mic', 'pad', 'fly', 'lift', 'p-launch', 'limb'], pos = [[.36, .5], [.5, .42], [.55, .5], [.5, .5], [.5, .6], [.5, .5], [.5, .5]];
@@ -156,6 +236,22 @@ function episode(cv) {
 
 /* ---------- The sections. Each one runs only if the page has it ---------- */
 const parts = {
+  '.gate'(g) {
+    const heads = $$('.gate-h', g), sides = $$('.side', g), cv = $('.world', g), small = () => phone.matches;
+    const w = world(cv, ['mark', 'mic', 'rocket'], a => small() ? [[0, .62, 0, .62], [0, .72, 0, .72], [0, .82, 0, .7]] : [[0, .74, 0, .84], [-.5 * Math.min(1.5, a / 1.6), .78, .2, .92], [.5 * Math.min(1.5, a / 1.6), .86, .2, .92]]); w.fuel = .32; let at = 0, touched = false, n = 0;
+    const set = i => { if (i === at) return; at = i; w.to = i; heads.forEach((h, j) => h.classList.toggle('on', j === [1, 0, 2].indexOf([-1, 0, 1].indexOf(i)) )); sides.forEach((x, j) => x.classList.toggle('on', (j ? 1 : -1) === i)); g.dataset.at = i; };
+    on(g, 'pointermove', e => { if (e.pointerType !== 'mouse' || small()) return; touched = true; const x = e.clientX / innerWidth; set(x < .33 ? -1 : x > .67 ? 1 : 0); });
+    sides.forEach((x, j) => { on(x, 'focus', () => { touched = true; set(j ? 1 : -1); }); });
+    requestAnimationFrame(() => requestAnimationFrame(() => g.classList.add('in')));
+    if (!calm) page.timers.push(setInterval(() => { if (!touched && scrollY < innerHeight * .4) set([-1, 0, 1, 0][n++ % 4]); }, 4200)); g.world = w; g.pick = set;
+  },
+  '.story'(st) {
+    const names = st.dataset.shapes.split(','), beats = $$('.beat', st), w = world($('.world', st), [names[0], names[0], names[1]], (a, W) => { const m = phone.matches, x = m ? 0 : .95 * Math.min(1.5, a / 1.6); return [[x * (1 - .0 * W.lift), (m ? .72 : 0) + W.lift * 5.2, .1, m ? .8 : 1.22], [x, 0, 0, 1], [m ? 0 : names[1] === 'globe' ? x * .95 : x * 1.12, m ? .7 : 0, 0, m ? .62 : names[1] === 'globe' ? 1.4 : .92]]; }); w.rate = 3;
+    requestAnimationFrame(() => requestAnimationFrame(() => st.classList.add('in'))); const fly = names[0] === 'rocket';
+    scrolled(st, p => { w.fuel = fly ? .3 + .9 * span(p, .08, .26) : .3; w.lift = fly ? span(p, .2, .5) ** 2.2 : 0; w.to = span(p, fly ? .42 : .3, fly ? .68 : .62); beats.forEach((b, i) => { const a = i ? span(p, .6, .7) : 1, z = i ? 0 : span(p, .2, .32); b.style.setProperty('--o', Math.min(a, 1 - z).toFixed(3)); b.style.setProperty('--d', z > 0 ? -1 : 1); b.style.pointerEvents = Math.min(a, 1 - z) > .5 ? '' : 'none'; }); });
+  },
+  '.rip'(el) { ripple(el); },
+  '.reel'(el, films) { const f = films.get($('.film', el)); f.speed = .8; see(el, x => { f.to = x ? 1 : 0; }, { threshold: .35 }); },
   '.hero'(hero, films) {
     const f = films.get($('.film', hero)); f.speed = .62; let go = false;
     requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.add('in'))); setTimeout(() => { go = true; f.to = 1; }, calm ? 0 : 1250);
@@ -265,6 +361,7 @@ function mount() {
   /* films inside ordinary cards resolve on arrival, then again under the pointer */
   $$('.way').forEach(w => { const f = page.films.get($('.film', w)); see(w, x => { f.to = x ? 1 : 0; }, { threshold: .3 }); on(w, 'pointerenter', e => { if (e.pointerType === 'mouse' && !calm) { f.rev = .15; f.to = 1; } }); });
   $$('.copy').forEach(b => on(b, 'click', async () => { const l = $('span', b), m = b.dataset.email, set = t => { l.textContent = t; l.dataset.t = t; }; try { await navigator.clipboard.writeText(m); set('Email copied'); setTimeout(() => set('Copy our email'), 2200); } catch { set(m); } }));
+  $$('#main h2.rv').forEach(h => { if (calm || h.children.length) return; const t = h.textContent; h.setAttribute('aria-label', t); h.innerHTML = t.split(' ').map(w => `<span aria-hidden="true">${[...w].map(c => `<i style="--d:${(Math.random() * .7).toFixed(2)}s">${c}</i>`).join('')}</span>`).join(' '); h.classList.add('dz'); });
   $$('#main .rv').forEach(t => { const sib = t.matches('.way, .cell') ? [...t.parentNode.children].indexOf(t) : t.matches('p') ? 1 : 0; t.style.setProperty('--n', sib); see(t, (x, e) => { if (x) t.classList.add('in'); }, { rootMargin: '0px 0px -10% 0px' }); });
 }
 function unmount() { page.ac.abort(); page.obs.forEach(o => o.disconnect()); page.timers.forEach(clearInterval); page.films.forEach(f => { if (f.v) { f.v.pause(); f.v.removeAttribute('src'); f.v.load(); } if (f.t) lens.free(f.t); }); page = null; }
@@ -277,10 +374,13 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.conta
 let lastY = scrollY; addEventListener('scroll', () => { const y = scrollY; nav.classList.toggle('solid', y > innerHeight * .7); if (Math.abs(y - lastY) > 6) { nav.classList.toggle('away', y > lastY && y > innerHeight * .5 && !nav.classList.contains('open')); lastY = y; } }, { passive: true });
 const file = u => (u.split('#')[0].split('?')[0].split('/').pop() || 'index.html').replace(/^$/, 'index.html');
 let here = /\.html$/.test(file(location.pathname)) ? file(location.pathname) : 'index.html';
-const mine = ['index.html', 'launches.html', 'podcasts.html', 'distribution.html', 'audit.html'], mark = () => $$('#menu a').forEach(a => { if (a.getAttribute('href') === here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+const mine = ['index.html', 'launch.html', 'podcasting.html', 'blog.html', 'audit.html', 'blog-nobody-is-looking.html', 'blog-first-two-seconds.html', 'blog-x-amplification.html'], mark = () => $$('#menu a').forEach(a => { if (a.getAttribute('href') === (here.startsWith('blog') ? 'blog.html' : here)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 const jump = h => { const t = h && document.getElementById(h); if (t) t.scrollIntoView({ behavior: 'instant', block: 'start' }); else scrollTo({ top: 0, behavior: 'instant' }); };
 async function visit(name, hash, push = true) {
-  let html; wipe.classList.add('on'); const wait = new Promise(r => setTimeout(r, calm ? 0 : 380));
+  let html; const gate = $('.gate'), side = { 'podcasting.html': -1, 'launch.html': 1 }[name], dive = !calm && gate && gate.world.ready && side && scrollY < innerHeight * .5;
+  /* leaving through the particles: the shape forms, then comes apart around you */
+  if (dive) { gate.pick(side); gate.classList.add('leaving'); gate.world.burstTo = 1.35; }
+  setTimeout(() => wipe.classList.add('on'), dive ? 620 : 0); const wait = new Promise(r => setTimeout(r, calm ? 0 : dive ? 1020 : 380));
   try { const r = await fetch(name); if (!r.ok) throw 0; html = await r.text(); } catch { location.href = name + (hash ? '#' + hash : ''); return; }
   await wait; const doc = new DOMParser().parseFromString(html, 'text/html'); unmount(); $('#main').replaceWith(document.importNode($('#main', doc), true)); document.title = doc.title; here = name;
   try { if (push) history.pushState({ name }, '', name + (hash ? '#' + hash : '')); } catch { /* the preview frame does not allow it */ }
