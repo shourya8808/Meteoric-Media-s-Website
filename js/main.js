@@ -61,7 +61,7 @@ class Film {
     const ro = new ResizeObserver(() => this.size()); ro.observe(el); page.obs.push(ro);
     see(el, x => { if (x) this.start(); }, { rootMargin: '120% 0px' });
     see(el, x => { this.on = x; if (this.v && !this.v.loop) return; if (this.v && !calm) x ? this.v.play().catch(() => {}) : this.v.pause(); });
-    if (d.arrive) see(el, x => { this.to = x ? 1 : 0; }, { threshold: +d.arrive });
+    if (d.arrive) see(el, x => { this.to = x ? +(d.hold || 1) : 0; }, { threshold: +d.arrive });
     tick((dt, t) => { if (this.on) this.frame(dt, t); });
   }
   size() { const s = Math.min(devicePixelRatio || 1, 2), w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h) return; this.k = s * Math.min(1, 2560 / (w * s)); this.cv.width = Math.round(w * this.k); this.cv.height = Math.round(h * this.k); this.cell = Math.max(5, Math.min(Math.max(this.cv.width, this.cv.height * .9) / (w < innerWidth * .4 ? 84 : 170), 18 * this.k)); this.dirty = true; }
@@ -79,7 +79,7 @@ class Film {
       this.at = v.currentTime; if (lens.upload(this.t, v)) { this.live = true; this.tex = [v.videoWidth, v.videoHeight]; this.dirty = true; }
       if (this.d.cuts) { const i = this.d.cuts.split(',').filter(x => +x <= this.at + .02).length - 1; if (this.cut >= 0 && i !== this.cut && this.to === 1) { this.rev = .2; this.org = [.2 + Math.random() * .6, .3 + Math.random() * .4]; } this.cut = i; }
     }
-    if (calm) this.rev = 1; else if (this.rev !== this.to) { const s = dt * this.speed; this.rev += clamp(this.to - this.rev, -s, s); this.dirty = true; }
+    if (calm) this.rev = this.held ? this.to : +(this.d.hold || 1); else if (this.rev !== this.to) { const s = dt * this.speed; this.rev += clamp(this.to - this.rev, -s, s); this.dirty = true; }
     if (this.ms > .001 && !calm) { this.ms *= .965; this.dirty = true; }
     if ('drift' in this.d && !calm) { this.zoom = 1.05 + .05 * Math.sin(t * .22 + this.seed); this.dirty = true; }
     if (!this.tex || !this.dirty || !this.cv.width) return; this.dirty = false; lens.draw(this, this.cv.width, this.cv.height, t);
@@ -214,6 +214,34 @@ const parts = {
     const set = l => { li.forEach(x => x.classList.toggle('on', x === l)); const d = $('span', l).textContent; b.textContent = d === 'Day one' ? d : d.startsWith('+') ? `Day ${+d.slice(1) + 1}` : `${d.slice(1)} ${d.slice(1) === '1' ? 'day' : 'days'} before`; s.textContent = l.dataset.do; };
     li.forEach(l => ['pointerenter', 'focus', 'click'].forEach(ev => on(l, ev, () => { auto = false; set(l); }))); set(li[0]); see(el, x => { live = x; }, { threshold: .4 }); page.timers.push(setInterval(() => { if (auto && live) set(li[n = (n + 1) % li.length]); }, 1500));
   },
+  /* The podcast check. The picture is only ever as clear as the score. Nothing is stored or sent */
+  '.audit'(el, films) {
+    const f = films.get($('.film', el)), start = $('.audit-start', el), form = $('.audit-q', el), end = $('.audit-end', el), bar = $('.audit-bar', el);
+    const Q = [
+      ['How often does a new episode come out?', [['Every week or two', 3], ['Once a month', 2], ['When we find the time', 0]], 'Publish on a rhythm', 'People come back to shows they can rely on. Pick a pace you can keep for six months, even if it is slower.'],
+      ['How many clips do you post from each episode?', [['Five or more', 3], ['Two to four', 2], ['One', 1], ['None', 0]], 'Cut every episode', 'Most people will meet your show through a clip, not an episode. Aim for five, with one idea in each.'],
+      ['What do your titles look like?', [['A clear promise to the listener', 3], ['The topic we discuss', 1], ['Guest name and episode number', 0]], 'Rewrite your titles', 'People who do not know your guest have no reason to click a name. Lead with what they will learn.'],
+      ['Where do your thumbnails come from?', [['Designed for each episode', 3], ['The same template every time', 1], ['A frame from the video', 0]], 'Design the thumbnail first', 'The thumbnail decides whether the hour gets heard. One face, one short line, one clear idea.'],
+      ['Do your guests share the episode?', [['Most do. We send them a kit', 3], ['Sometimes', 1], ['Rarely', 0]], 'Make sharing easy for guests', 'Guests are busy, not unwilling. Send two clips and a ready post, and tell them which day to use them.'],
+      ['Can people find your ideas through search?', [['Yes, every episode has an article', 3], ['We publish show notes', 1], ['Not really', 0]], 'Turn each episode into an article', 'An hour of good thinking is hard to search. One written piece per episode keeps working long after release.'],
+      ['Do you know where people stop watching?', [['Yes, and we change things because of it', 3], ['We look at it sometimes', 1], ['No', 0]], 'Read the drop off', 'Find the minute where people leave, fix that, and do it again next month. Small changes add up here.'],
+    ];
+    let i = 0, got = []; f.held = true; f.to = .06; f.dim = .9; bar.innerHTML = Q.map(() => '<li></li>').join('');
+    const score = () => got.reduce((a, b) => a + b.v, 0) / (Q.length * 3), clear = () => { f.to = .06 + .82 * score() ** 1.3; f.dirty = true; $$('li', bar).forEach((l, j) => l.classList.toggle('on', j < got.length)); };
+    const show = x => { for (const e of [start, form, end]) e.hidden = e !== x; x.classList.remove('enter'); void x.offsetWidth; x.classList.add('enter'); };
+    const ask = () => { const [q, o] = Q[i]; form.innerHTML = `<fieldset><legend tabindex="-1">${q}</legend><div class="opts">${o.map((x, j) => `<button type="button" data-j="${j}">${x[0]}</button>`).join('')}</div></fieldset><p class="audit-nav"><button type="button" class="back">${i ? 'Back' : 'Start over'}</button><span>${i + 1} of ${Q.length}</span></p>`; show(form); $('legend', form).focus({ preventScroll: true }); };
+    const done = () => {
+      const n = Math.max(4, Math.round(score() * 100)), low = got.map((g, j) => [g.v, j]).sort((a, b) => a[0] - b[0]).filter(x => x[0] < 3).slice(0, 3), line = n < 35 ? 'Right now, most people never see it.' : n < 70 ? 'Some people see it. Many more could.' : 'People can see it. Now make it hard to miss.';
+      const body = `Our podcast scored ${n} out of 100.\n\n${Q.map((q, j) => `${q[0]}\n${got[j].t}`).join('\n\n')}\n\nLink to our show: `;
+      end.innerHTML = `<h1 tabindex="-1"><b>${n}<i>%</i></b><span>${line}</span></h1>${low.length ? `<div class="fix"><h2>${low.length === 1 ? 'The one thing we would fix' : `${low.length === 2 ? 'Two' : 'Three'} things we would fix first`}</h2><ul>${low.map(x => `<li><b>${Q[x[1]][2]}</b><p>${Q[x[1]][3]}</p></li>`).join('')}</ul></div>` : '<div class="fix"><h2>You are doing the hard parts well.</h2><p class="lead">The next step is reach: more of the right people, for each episode you already make.</p></div>'}<div class="audit-cta"><a class="btn" href="mailto:shourya@meteoricmedia.in?subject=${encodeURIComponent(`Our podcast scored ${n}`)}&body=${encodeURIComponent(body)}"><span data-t="Send us your score">Send us your score</span></a><button type="button" class="btn ghost again"><span data-t="Start again">Start again</span></button><p>Add a link to your show and we will write back with our honest notes. Or email shourya@meteoricmedia.in.</p></div>`;
+      show(end); $('h1', end).focus({ preventScroll: true }); if (!calm) { const b = $('b', end), t0 = performance.now(), run = () => { const k = clamp((performance.now() - t0) / 1500); b.firstChild.data = Math.round(n * ease(k)); if (k < 1 && b.isConnected) requestAnimationFrame(run); }; run(); }
+      scrollTo({ top: 0, behavior: calm ? 'instant' : 'smooth' });
+    };
+    const reset = () => { i = 0; got = []; clear(); };
+    on($('.btn', start), 'click', () => { reset(); ask(); });
+    on(form, 'click', e => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('back')) { if (!i) { reset(); show(start); $('.btn', start).focus(); return; } i--; got.pop(); clear(); ask(); return; } const [t, v] = Q[i][1][+b.dataset.j]; got[i] = { t, v }; b.classList.add('picked'); clear(); setTimeout(() => { if (!form.isConnected) return; if (++i < Q.length) ask(); else done(); }, calm ? 0 : 420); });
+    on(end, 'click', e => { if (e.target.closest('.again')) { reset(); ask(); } });
+  },
   '.chart'(el) {
     const cv = $('canvas', el), c = cv.getContext('2d'), box = $('.notes', el), out = $('.note', el), notes = [[.02, '0:04', 'The first line held almost everyone. We keep opening like this.'], [.25, '1:40', 'A fifth of them left here. The introduction ran long, so next month it is shorter.'], [.52, '4:10', 'People went back to watch this again. It becomes next week’s clip.'], [.9, '7:30', 'Most who got this far stayed to the end. That is who we invite to the next one.']];
     const curve = x => { let y = 1 - .1 * Math.min(1, x / .06); y -= .2 * span(x, .19, .29) ** .8; y -= .14 * span(x, .3, .5); y += .13 * Math.exp(-(((x - .53) / .028) ** 2)); y -= .09 * span(x, .58, .92); y -= .16 * span(x, .94, 1) ** 2; return y + .008 * Math.sin(x * 90) * Math.sin(x * 37); };
@@ -249,7 +277,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.conta
 let lastY = scrollY; addEventListener('scroll', () => { const y = scrollY; nav.classList.toggle('solid', y > innerHeight * .7); if (Math.abs(y - lastY) > 6) { nav.classList.toggle('away', y > lastY && y > innerHeight * .5 && !nav.classList.contains('open')); lastY = y; } }, { passive: true });
 const file = u => (u.split('#')[0].split('?')[0].split('/').pop() || 'index.html').replace(/^$/, 'index.html');
 let here = /\.html$/.test(file(location.pathname)) ? file(location.pathname) : 'index.html';
-const mine = ['index.html', 'launches.html', 'podcasts.html', 'distribution.html'], mark = () => $$('#menu a').forEach(a => { if (a.getAttribute('href') === here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+const mine = ['index.html', 'launches.html', 'podcasts.html', 'distribution.html', 'audit.html'], mark = () => $$('#menu a').forEach(a => { if (a.getAttribute('href') === here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 const jump = h => { const t = h && document.getElementById(h); if (t) t.scrollIntoView({ behavior: 'instant', block: 'start' }); else scrollTo({ top: 0, behavior: 'instant' }); };
 async function visit(name, hash, push = true) {
   let html; wipe.classList.add('on'); const wait = new Promise(r => setTimeout(r, calm ? 0 : 380));
