@@ -41,7 +41,7 @@ function drawCut(k) {
   cut.style.display = k >= 1 ? 'none' : 'block'; if (k >= 1) return;
   const s0 = Math.min(w / 105, h * .56 / 88), s1 = Math.max(h / 2 / 5, w / 2 / 14), s = s0 * Math.pow(s1 / s0, k * k * (3 - 2 * k)), p = clamp(k * 2.2);
   const px = p * FX, py = p * FY, cx = w / 2, cy = h * (.4 + .1 * p);
-  c.setTransform(d, 0, 0, d, 0, 0); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#fff'; c.fillRect(0, 0, w, h);
+  c.setTransform(d, 0, 0, d, 0, 0); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
   c.globalCompositeOperation = 'destination-out'; c.translate(cx, cy); c.scale(s, s); c.translate(-px, -py); c.fill(shape);
 }
 function services() {
