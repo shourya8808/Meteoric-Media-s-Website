@@ -3,20 +3,24 @@
 const BOOKING_URL = '';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const phone = matchMedia('(max-width: 900px)');
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const span = (v, a, b) => clamp((v - a) / (b - a));
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, phone = matchMedia('(max-width: 900px)');
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), span = (v, a, b) => clamp((v - a) / (b - a));
 const ease = t => 1 - (1 - t) ** 3, inout = t => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-if (BOOKING_URL) $$('[data-book]').forEach(a => { a.href = BOOKING_URL; a.target = '_blank'; a.rel = 'noopener'; });
-$('#year').textContent = new Date().getFullYear();
 
-/* ---------- Film: a picture that starts as brand halftone dots and resolves into the real footage ---------- */
-const VERT = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+/* Everything a page starts is registered here, so moving to another page can stop it cleanly */
+let page = null;
+const on = (el, ev, fn, opt = {}) => el.addEventListener(ev, fn, { ...opt, signal: page.ac.signal });
+const see = (el, fn, opt) => { const io = new IntersectionObserver(es => es.forEach(e => fn(e.isIntersecting, e)), opt); io.observe(el); page.obs.push(io); };
+const tick = fn => page.ticks.push(fn);
+let prev = 0, lastScroll = 0, velocity = 0;
+(function loop(ms) { const t = ms / 1000, dt = Math.min(.05, t - prev); prev = t; velocity += ((scrollY - lastScroll) - velocity) * .12; lastScroll = scrollY; if (page) for (const f of page.ticks) f(dt, t); requestAnimationFrame(loop); })(0);
+
+/* ---------- Film: a picture that starts as brand halftone dots and resolves into the real footage.
+   One WebGL context draws every film on the page and hands each its frame. ---------- */
 const FRAG = `precision highp float;
-uniform sampler2D u;uniform vec2 res,tex,org,m;uniform float rev,cell,ms,dim,time,fy;
+uniform sampler2D u;uniform vec2 res,tex,org,m;uniform float rev,cell,ms,dim,time,fy,zoom;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-vec2 cov(vec2 p){float s=max(res.x/tex.x,res.y/tex.y);vec2 f=vec2(.5,fy);return ((p-res*f)/s+tex*f)/tex;}
+vec2 cov(vec2 p){float s=max(res.x/tex.x,res.y/tex.y)*zoom;vec2 f=vec2(.5,fy);return ((p-res*f)/s+tex*f)/tex;}
 void main(){
  vec2 p=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y),id=floor(p/cell),c=(id+.5)*cell;
  float d=distance(c,org*res)/length(res),t=smoothstep(0.,1.,(rev*1.85-d*1.05-h(id)*.35)/.45);
@@ -28,93 +32,83 @@ void main(){
  vec3 f=texture2D(u,cov(p)).rgb,o=mix(vec3(mix(.5,1.,L)),f,smoothstep(.2,.85,t))*k;
  o+=(h(p+fract(time)*61.)-.5)*.035*smoothstep(.0,.1,dot(o,vec3(1.)));
  gl_FragColor=vec4(o*dim,1.);}`;
-const films = new Map();
+const lens = (() => {
+  const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); if (!gl) return null;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, pr = gl.createProgram(); cv.width = cv.height = 16;
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const at = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  const u = {}; for (const n of ['res', 'tex', 'org', 'm', 'rev', 'cell', 'ms', 'dim', 'time', 'fy', 'zoom']) u[n] = gl.getUniformLocation(pr, n);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  return {
+    texture() { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR); return t; },
+    free(t) { gl.deleteTexture(t); },
+    upload(t, src) { gl.bindTexture(gl.TEXTURE_2D, t); try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src); return true; } catch { return false; } },
+    draw(f, W, H, t) {
+      if (cv.width < W || cv.height < H) { cv.width = Math.max(cv.width, W); cv.height = Math.max(cv.height, H); }
+      gl.viewport(0, 0, W, H); gl.bindTexture(gl.TEXTURE_2D, f.t);
+      gl.uniform2f(u.res, W, H); gl.uniform2f(u.tex, ...f.tex); gl.uniform2f(u.org, ...f.org); gl.uniform2f(u.m, ...f.m); gl.uniform1f(u.rev, f.rev); gl.uniform1f(u.cell, f.cell); gl.uniform1f(u.ms, f.ms); gl.uniform1f(u.dim, f.dim); gl.uniform1f(u.time, t % 9); gl.uniform1f(u.fy, f.fy); gl.uniform1f(u.zoom, f.zoom); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      f.ctx.drawImage(cv, 0, cv.height - H, W, H, 0, 0, W, H);
+    },
+  };
+})();
+const stills = {}, still = n => stills[n] ||= new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => { delete stills[n]; }; i.src = `assets/media/${n}.webp`; });
 class Film {
   constructor(el) {
-    this.el = el; this.d = el.dataset; this.rev = 0; this.to = 0; this.speed = 1.1; this.org = [.5, .5]; this.m = [-9999, -9999]; this.ms = 0; this.on = false; this.dirty = true; this.cut = -1;
-    this.dim = +(this.d.dim || 1); this.imgs = {};
-    const cv = this.cv = document.createElement('canvas'), gl = this.gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-    if (this.d.video) { const v = this.v = document.createElement('video'); v.muted = v.playsInline = true; v.loop = !('scrub' in this.d); v.preload = 'none'; v.setAttribute('aria-hidden', 'true'); }
-    if (!gl) { const i = new Image(); i.src = `assets/media/${this.d.img}.webp`; i.alt = ''; el.append(i); return; }
-    el.append(cv);
-    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, pr = gl.createProgram();
-    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(pr); gl.useProgram(pr);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
-    this.u = {}; for (const n of ['res', 'tex', 'org', 'm', 'rev', 'cell', 'ms', 'dim', 'time', 'fy']) this.u[n] = gl.getUniformLocation(pr, n);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    new ResizeObserver(() => this.size()).observe(el);
+    const d = this.d = el.dataset; Object.assign(this, { el, rev: 0, to: 0, speed: +(d.speed || 1.1), org: [.5, .5], m: [-9999, -9999], ms: 0, dirty: true, cut: -1, dim: +(d.dim || 1), fy: +(d.fy ?? .5), zoom: 1, cell: 8, seed: Math.random() * 9 });
+    if (!lens) { const i = new Image(); i.src = `assets/media/${d.img}.webp`; i.alt = ''; el.append(i); return; }
+    this.cv = document.createElement('canvas'); this.ctx = this.cv.getContext('2d', { alpha: false }); el.prepend(this.cv); this.t = lens.texture();
+    if (d.video) { const v = this.v = document.createElement('video'); v.muted = v.playsInline = true; v.loop = !('scrub' in d); v.preload = 'none'; }
+    const ro = new ResizeObserver(() => this.size()); ro.observe(el); page.obs.push(ro);
+    see(el, x => { if (x) this.start(); }, { rootMargin: '120% 0px' });
+    see(el, x => { this.on = x; if (this.v && !this.v.loop) return; if (this.v && !calm) x ? this.v.play().catch(() => {}) : this.v.pause(); });
+    if (d.arrive) see(el, x => { this.to = x ? 1 : 0; }, { threshold: +d.arrive });
+    tick((dt, t) => { if (this.on) this.frame(dt, t); });
   }
-  size() { const s = Math.min(devicePixelRatio || 1, 2), w = this.el.clientWidth, h = this.el.clientHeight, k = Math.min(1, 2560 / (w * s)); this.k = s * k; this.cv.width = Math.max(1, w * this.k); this.cv.height = Math.max(1, h * this.k); this.gl.viewport(0, 0, this.cv.width, this.cv.height); this.dirty = true; }
-  load(n) { return this.imgs[n] ||= new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = `assets/media/${n}.webp`; }); }
-  put(src, w, h) { const gl = this.gl; try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src); this.tex = [w, h]; this.dirty = true; } catch { /* keep the last good frame */ } }
-  async show(n, x = .5, y = .5) { this.name = n; const i = await this.load(n); if (this.name !== n || this.live) return; this.put(i, i.naturalWidth, i.naturalHeight); this.org = [x, y]; if (!calm) this.rev = 0; }
-  start() { if (this.started || !this.gl) return; this.started = true; if (!this.name) this.show(this.d.img); if (this.d.imgs) this.d.imgs.split(',').forEach(n => this.load(n)); if (this.v && !calm) { const wide = this.d.wide && innerWidth * devicePixelRatio > 2000; const url = `assets/media/${wide ? this.d.wide : this.d.video}.mp4`, go = u => { this.v.src = u; this.v.preload = 'auto'; this.v.load(); if (this.on && !('scrub' in this.d)) this.v.play().catch(() => {}); };
+  size() { const s = Math.min(devicePixelRatio || 1, 2), w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h) return; this.k = s * Math.min(1, 2560 / (w * s)); this.cv.width = Math.round(w * this.k); this.cv.height = Math.round(h * this.k); this.cell = Math.max(5, Math.min(Math.max(this.cv.width, this.cv.height * .9) / (w < innerWidth * .4 ? 84 : 170), 18 * this.k)); this.dirty = true; }
+  async show(n, x = .5, y = .5) { this.name = n; const i = await still(n); if (this.name !== n || this.live) return; if (lens.upload(this.t, i)) { this.tex = [i.naturalWidth, i.naturalHeight]; this.dirty = true; } this.org = [x, y]; if (!calm) this.rev = 0; }
+  start() {
+    if (this.started) return; this.started = true; if (!this.name) this.show(this.d.img); if (this.d.imgs) this.d.imgs.split(',').forEach(still);
+    if (!this.v || calm) return; const scrub = 'scrub' in this.d, url = `assets/media/${this.d.wide && innerWidth * devicePixelRatio > 2000 ? this.d.wide : this.d.video}.mp4`;
+    const go = u => { this.v.src = u; this.v.preload = 'auto'; this.v.load(); if (this.on && !scrub) this.v.play().catch(() => {}); };
     /* scrubbed film is fetched whole, so seeking never waits on the network */
-    if ('scrub' in this.d) fetch(url).then(r => r.blob()).then(b => go(URL.createObjectURL(b))).catch(() => go(url)); else go(url); } }
+    if (scrub) fetch(url).then(r => r.blob()).then(b => go(URL.createObjectURL(b))).catch(() => go(url)); else go(url);
+  }
   frame(dt, t) {
-    if (!this.gl) return;
     const v = this.v;
     if (v && !calm && v.readyState >= 2 && !v.seeking && v.currentTime !== this.at) {
-      this.at = v.currentTime; this.live = true; this.put(v, v.videoWidth, v.videoHeight);
-      if (this.d.cuts) { const c = this.d.cuts.split(',').map(Number), i = c.filter(x => x <= this.at + .02).length - 1; if (this.cut >= 0 && i !== this.cut && this.to === 1) { this.rev = .2; this.org = [.2 + Math.random() * .6, .3 + Math.random() * .4]; } this.cut = i; }
+      this.at = v.currentTime; if (lens.upload(this.t, v)) { this.live = true; this.tex = [v.videoWidth, v.videoHeight]; this.dirty = true; }
+      if (this.d.cuts) { const i = this.d.cuts.split(',').filter(x => +x <= this.at + .02).length - 1; if (this.cut >= 0 && i !== this.cut && this.to === 1) { this.rev = .2; this.org = [.2 + Math.random() * .6, .3 + Math.random() * .4]; } this.cut = i; }
     }
     if (calm) this.rev = 1; else if (this.rev !== this.to) { const s = dt * this.speed; this.rev += clamp(this.to - this.rev, -s, s); this.dirty = true; }
     if (this.ms > .001 && !calm) { this.ms *= .965; this.dirty = true; }
-    if (!this.tex || !this.dirty) return; this.dirty = false;
-    const gl = this.gl, u = this.u, W = this.cv.width, H = this.cv.height;
-    gl.uniform2f(u.res, W, H); gl.uniform2f(u.tex, ...this.tex); gl.uniform2f(u.org, ...this.org); gl.uniform2f(u.m, ...this.m); gl.uniform1f(u.rev, this.rev); gl.uniform1f(u.cell, Math.max(5, Math.max(W, H * .9) / 170)); gl.uniform1f(u.ms, this.ms); gl.uniform1f(u.dim, this.dim); gl.uniform1f(u.fy, +(this.d.fy ?? .5)); gl.uniform1f(u.time, t % 9); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if ('drift' in this.d && !calm) { this.zoom = 1.05 + .05 * Math.sin(t * .22 + this.seed); this.dirty = true; }
+    if (!this.tex || !this.dirty || !this.cv.width) return; this.dirty = false; lens.draw(this, this.cv.width, this.cv.height, t);
   }
 }
-$$('.film').forEach(el => films.set(el, new Film(el)));
-const near = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) films.get(e.target).start(); }), { rootMargin: '120% 0px' });
-const seen = new IntersectionObserver(es => es.forEach(e => { const f = films.get(e.target); f.on = e.isIntersecting; if (f.v && !('scrub' in f.d) && !calm) f.on ? f.v.play().catch(() => {}) : f.v.pause(); }));
-films.forEach((f, el) => { near.observe(el); seen.observe(el); });
-const film = s => films.get($(s));
-let prev = 0;
-(function loop(ms) { const t = ms / 1000, dt = Math.min(.05, t - prev); prev = t; films.forEach(f => { if (f.on) f.frame(dt, t); }); requestAnimationFrame(loop); })(0);
-/* Films that simply resolve when you reach them */
-const arrive = (sel, at = .35) => { const f = film(sel); new IntersectionObserver(([e]) => { f.to = e.isIntersecting ? 1 : 0; }, { threshold: at }).observe($(sel)); };
 
-/* ---------- Opening ---------- */
-{
-  const hero = $('.hero'), f = film('.hero .film'); f.speed = .62;
-  requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.add('in')));
-  setTimeout(() => { f.ready = true; f.to = 1; }, calm ? 0 : 1250);
-  hero.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const b = f.cv.getBoundingClientRect(); f.m = [(e.clientX - b.left) * f.k, (e.clientY - b.top) * f.k]; f.ms = 1; });
+/* ---------- Warp: streaks of light, a meteor shower seen from inside ---------- */
+function warp(cv) {
+  const gl = cv.getContext('webgl', { alpha: false, antialias: true }); if (!gl) return; let live = false, z = 0, sp = .05;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, `attribute vec4 a;attribute float k;uniform float z,len,asp;uniform vec2 c;varying float v;varying float w;
+   void main(){float d=fract(a.z-z),q=mix(.03,1.,d)+k*len*(.5+a.w),an=a.x+q*2.1+.25*sin(a.x*3.);float r=a.y;vec2 p=vec2(cos(an),sin(an)*.8)*r/q*.16;p.x/=asp;gl_Position=vec4(p+c,0.,1.);v=(1.-k)*smoothstep(1.,.55,d)*smoothstep(0.,.05,d)*(.12+.75*a.w*a.w);w=a.w;}`));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision mediump float;varying float v;varying float w;void main(){gl_FragColor=vec4(mix(vec3(1.,.82,.62),vec3(.86,.92,1.),step(.35,fract(w*7.)))*v,1.);}')); gl.linkProgram(pr); gl.useProgram(pr);
+  const N = phone.matches ? 1500 : 3400, Q = 7, d = new Float32Array(N * Q * 2 * 5); let i = 0; for (let n = 0; n < N; n++) { const s = [Math.random() * 6.283, .35 + Math.random() * 1.9, Math.random(), Math.random()]; for (let q = 0; q < Q; q++) for (const e of [0, 1]) { d.set(s, i); d[i + 4] = (q + e) / Q; i += 5; } }
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); const a = gl.getAttribLocation(pr, 'a'), k = gl.getAttribLocation(pr, 'k'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 4, gl.FLOAT, false, 20, 0); gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 1, gl.FLOAT, false, 20, 16);
+  const U = n => gl.getUniformLocation(pr, n), uz = U('z'), ul = U('len'), ua = U('asp'), uc = U('c'); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  const size = () => { const s = Math.min(devicePixelRatio || 1, 2), r = Math.min(1, 2560 / (cv.clientWidth * s)); cv.width = cv.clientWidth * s * r; cv.height = cv.clientHeight * s * r; gl.viewport(0, 0, cv.width, cv.height); }; size(); on(window, 'resize', size); see(cv, x => { live = x; });
+  let once = false; tick(dt => { if (!live || (calm && once)) return; once = true; sp += ((.045 + Math.min(.55, Math.abs(velocity) * .006)) - sp) * .08; z += dt * sp; gl.uniform1f(uz, z % 1); gl.uniform1f(ul, .05 + sp * .55); gl.uniform1f(ua, cv.width / cv.height); gl.uniform2f(uc, phone.matches ? .1 : .42, .18); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.LINES, 0, N * Q * 2); });
 }
-arrive('.closing .film', .4); film('.closing .film').speed = .6;
-
-/* ---------- Navigation ---------- */
-const nav = $('#nav'), burger = $('.burger');
-const menu = o => { nav.classList.toggle('open', o); burger.setAttribute('aria-expanded', o); document.documentElement.style.overflow = o ? 'hidden' : ''; };
-burger.addEventListener('click', () => menu(!nav.classList.contains('open')));
-$$('#menu a').forEach(a => a.addEventListener('click', () => menu(false)));
-addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.contains('open')) { menu(false); burger.focus(); } });
-
-/* ---------- Services: one panel comes alive at a time ---------- */
-{
-  const panels = $$('.panel'), fs = panels.map(p => films.get($('.film', p)));
-  const open = i => { panels.forEach((p, j) => { p.classList.toggle('open', i === j); $('button', p).setAttribute('aria-expanded', i === j); if (!phone.matches) { fs[j].to = i === j ? 1 : 0; } }); };
-  panels.forEach((p, i) => {
-    p.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && !phone.matches) open(i); });
-    p.addEventListener('click', () => { if (!phone.matches) open(i); }); $('button', p).addEventListener('focus', () => { if (!phone.matches) open(i); });
-    new IntersectionObserver(([e]) => { if (phone.matches) fs[i].to = e.isIntersecting ? 1 : 0; }, { threshold: .45 }).observe(p);
-  });
-  open(0);
-}
-
-/* ---------- Words that light up ---------- */
-const lit = $('.lit'); lit.innerHTML = lit.textContent.trim().split(/\s+/).map(w => `<span>${w}</span>`).join(' '); const words = $$('span', lit);
 
 /* ---------- One episode: a sound wave that comes apart into the things you post ---------- */
-const pieces = (() => {
-  const cv = $('.pieces'), c = cv.getContext('2d'), pics = ['p-dist', 'mic', 'pad', 'fly', 'lift', 'p-launch', 'limb'], pos = [[.36, .5], [.5, .42], [.55, .5], [.5, .5], [.5, .6], [.5, .5], [.5, .5]];
+function episode(cv) {
+  const c = cv.getContext('2d'), pics = ['p-dist', 'mic', 'pad', 'fly', 'lift', 'p-launch', 'limb'], pos = [[.36, .5], [.5, .42], [.55, .5], [.5, .5], [.5, .6], [.5, .5], [.5, .5]];
   let dots = [], frames = [], W, H, k, imgs = [], ready = false, last = 0;
   const spec = [...Array(5)].map(() => [18, 32]).concat([[40, 22], [40, 22], [24, 31]]);
   const moments = [.08, .27, .46, .63, .86, .18, .73];
   const amp = i => .1 + .9 * Math.abs(Math.sin(i * .31) * Math.cos(i * .083 + .5)) * (.45 + .55 * Math.abs(Math.sin(i * 1.7 + 1)));
   function layout() {
+    if (!cv.isConnected || !cv.clientWidth) return;
     k = Math.min(devicePixelRatio || 1, 2, 2560 / innerWidth); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * k; cv.height = H * k; c.setTransform(k, 0, 0, k, 0, 0);
     const g = parseFloat(getComputedStyle(document.documentElement).fontSize) * .9, pad = Math.max(20, W * .032), full = W - pad * 2; frames = [];
     if (W > 900) {
@@ -155,37 +149,129 @@ const pieces = (() => {
     c.globalAlpha = 1;
   }
   const load = () => Promise.all(pics.map((n, f) => new Promise(r => { const i = new Image(); i.onload = () => { imgs[f] = i; const [nx, ny] = spec[f], o = document.createElement('canvas'); o.width = nx; o.height = ny; const x = o.getContext('2d', { willReadFrequently: true }); x.drawImage(i, ...rect(i, nx, ny, f), 0, 0, nx, ny); const d = x.getImageData(0, 0, nx, ny).data; lum[f] = Array.from({ length: nx * ny }, (_, q) => clamp((d[q * 4] * .3 + d[q * 4 + 1] * .59 + d[q * 4 + 2] * .11) / 255 * 1.35)); r(); }; i.onerror = r; i.src = `assets/media/${n}.webp`; }))).then(layout);
-  let begun = false; new IntersectionObserver(([e], o) => { if (e.isIntersecting && !begun) { begun = true; o.disconnect(); load(); } }, { rootMargin: '150% 0px' }).observe(cv);
-  addEventListener('resize', () => { if (begun && cv.clientWidth !== W) layout(); });
+  let begun = false; see(cv, on => { if (on && !begun) { begun = true; load(); } }, { rootMargin: '150% 0px' });
+  on(window, 'resize', () => { if (begun && cv.clientWidth !== W) layout(); });
   return { draw };
-})();
-
-/* ---------- Scroll ---------- */
-const prog = el => { const b = el.getBoundingClientRect(); return clamp(-b.top / (b.height - innerHeight)); }, close = el => { const b = el.getBoundingClientRect(); return b.top < innerHeight && b.bottom > 0; };
-const say = $('.say'), launch = $('.launch'), pod = $('.pod'), lf = film('.launch .film'), beats = $$('.beat'), heads = $$('.pod-copy h2'), pfoot = $('.pod-foot'), cn = $('.clock-n'), cl = $('.clock-l');
-let lastY = scrollY, want = 0; lf.speed = 9;
-function onScroll() {
-  const y = scrollY; nav.classList.toggle('solid', y > innerHeight * .9); if (Math.abs(y - lastY) > 6) { nav.classList.toggle('away', y > lastY && y > 200 && !nav.classList.contains('open')); lastY = y; }
-  if (close(say)) { const p = span(prog(say), .02, .86); words.forEach((w, i) => w.classList.toggle('on', calm || (i + .5) / words.length < p)); }
-  if (close(launch) || !want) {
-    const p = prog(launch); want = p; if (!calm) { lf.to = .16 + .84 * span(p, .2, .42); }
-    const w = [[-.1, .29], [.36, .63], [.7, 1.2]]; beats.forEach((b, i) => { const a = span(p, w[i][0], w[i][0] + .06), z = span(p, w[i][1] - .06, w[i][1]); b.style.setProperty('--o', (Math.min(a, 1 - z)).toFixed(3)); b.style.setProperty('--d', z > 0 ? -1 : 1); });
-    if (p < .34) { const n = Math.round(14 - 14 * span(p, .02, .32)); cn.textContent = n; cl.textContent = n === 1 ? 'day to launch' : 'days to launch'; } else if (p < .66) { cn.textContent = 'Live'; cl.textContent = ''; } else { const n = Math.max(1, Math.round(14 * span(p, .66, .97))); cn.textContent = n; cl.textContent = n === 1 ? 'day after' : 'days after'; }
-  }
-  if (close(pod)) { const p = prog(pod), i = p < .2 ? 0 : p < .42 ? 1 : p < .74 ? 2 : 3; heads.forEach((h, j) => { h.classList.toggle('on', j === i); h.classList.toggle('past', j < i); }); pfoot.classList.toggle('on', p > .86); pieces.draw(calm ? 1 : p); }
 }
-let queued = false; const ask = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; onScroll(); }); } };
-addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask); onScroll();
-/* The launch film is scrubbed by scroll, with a little inertia */
-{ let cur = 0; const v = lf.v; const step = () => { if (lf.on && !calm && v.readyState >= 1 && v.duration) { cur += (want - cur) * .14; const t = clamp(cur, 0, .999) * v.duration; if (!v.seeking && Math.abs(t - v.currentTime) > .02) v.currentTime = t; } requestAnimationFrame(step); }; step(); }
 
-/* ---------- Who it is for ---------- */
-{ const f = film('.who .film'), li = $$('.who li'), names = f.d.imgs.split(','); arrive('.who .film', .25); f.speed = .95; const on = i => { if (li[i].classList.contains('on')) return; li.forEach((l, j) => l.classList.toggle('on', i === j)); f.show(names[i], .3, .8); }; li.forEach((l, i) => { l.addEventListener('pointerenter', () => on(i)); l.addEventListener('focus', () => on(i)); l.addEventListener('click', () => on(i)); }); }
+/* ---------- The sections. Each one runs only if the page has it ---------- */
+const parts = {
+  '.hero'(hero, films) {
+    const f = films.get($('.film', hero)); f.speed = .62; let go = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.add('in'))); setTimeout(() => { go = true; f.to = 1; }, calm ? 0 : 1250);
+    if (f.cv) on(hero, 'pointermove', e => { if (e.pointerType !== 'mouse') return; const b = f.cv.getBoundingClientRect(); f.m = [(e.clientX - b.left) * f.k, (e.clientY - b.top) * f.k]; f.ms = 1; });
+  },
+  '.say'(say) {
+    warp($('.warp', say)); const lit = $('.lit', say); lit.innerHTML = lit.textContent.trim().split(/\s+/).map(w => `<span>${w}</span>`).join(' '); const words = $$('span', lit);
+    scrolled(say, p => { p = span(p, .02, .86); words.forEach((w, i) => w.classList.toggle('on', calm || (i + .5) / words.length < p)); });
+  },
+  '.services'(sv, films) {
+    const panels = $$('.panel', sv), fs = panels.map(p => films.get($('.film', p)));
+    const open = i => panels.forEach((p, j) => { p.classList.toggle('open', i === j); $('button', p).setAttribute('aria-expanded', i === j); if (!phone.matches) fs[j].to = i === j ? 1 : 0; });
+    panels.forEach((p, i) => { on(p, 'pointerenter', e => { if (e.pointerType === 'mouse' && !phone.matches) open(i); }); on(p, 'click', () => { if (!phone.matches) open(i); }); on($('button', p), 'focus', () => { if (!phone.matches) open(i); }); see(p, x => { if (phone.matches) fs[i].to = x ? 1 : 0; }, { threshold: .45 }); });
+    open(0);
+  },
+  '.launch'(el, films) {
+    const f = films.get($('.film', el)), beats = $$('.beat', el), cn = $('.clock-n', el), cl = $('.clock-l', el), v = f.v; let want = 0, cur = 0; f.speed = 9;
+    scrolled(el, p => {
+      want = p; if (!calm) f.to = .16 + .84 * span(p, .2, .42);
+      [[-.1, .29], [.36, .63], [.7, 1.2]].forEach(([s, e], i) => { const a = span(p, s, s + .06), z = span(p, e - .06, e); beats[i].style.setProperty('--o', Math.min(a, 1 - z).toFixed(3)); beats[i].style.setProperty('--d', z > 0 ? -1 : 1); });
+      if (p < .34) { const n = Math.round(14 - 14 * span(p, .02, .32)); cn.textContent = n; cl.textContent = n === 1 ? 'day to launch' : 'days to launch'; } else if (p < .66) { cn.textContent = 'Live'; cl.textContent = ''; } else { const n = Math.max(1, Math.round(14 * span(p, .66, .97))); cn.textContent = n; cl.textContent = n === 1 ? 'day after' : 'days after'; }
+    });
+    tick(() => { if (f.on && !calm && v && v.readyState >= 1 && v.duration) { cur += (want - cur) * .14; const t = clamp(cur, 0, .999) * v.duration; if (!v.seeking && Math.abs(t - v.currentTime) > .02) v.currentTime = t; } });
+  },
+  '.pod'(pod) {
+    const ep = episode($('.pieces', pod)), heads = $$('.pod-copy h2', pod), pf = $('.pod-foot', pod);
+    scrolled(pod, p => { const i = p < .2 ? 0 : p < .42 ? 1 : p < .74 ? 2 : 3; heads.forEach((h, j) => { h.classList.toggle('on', j === i); h.classList.toggle('past', j < i); }); pf.classList.toggle('on', p > .86); ep.draw(calm ? 1 : p); });
+  },
+  '.reframe'(el) {
+    const ph = $('.phone', el), v = $('video', el), cap = $('.cap', el), words = ['Nobody', 'looks', 'up', 'for', 'a', 'press', 'release.', 'They', 'look', 'up', 'for', 'this.']; cap.innerHTML = words.map(w => `<span>${w}</span>`).join(' '); const sp = $$('span', cap); let live = false;
+    see(el, x => { live = x; if (calm) return; if (x) { if (!v.src) v.src = v.dataset.src; v.play().catch(() => {}); } else v.pause(); }, { threshold: .15 });
+    let old = -1; tick(() => { if (!live && !calm) return; const t = calm ? 9 : v.currentTime, i = calm ? 11 : Math.floor((t - .5) / .52); ph.style.setProperty('--p', v.duration ? t / v.duration : 1); if (i === old) return; old = i; const half = i < 7 ? 0 : 7; sp.forEach((s, j) => { s.hidden = half ? j < 7 : j >= 7; s.style.display = s.hidden ? 'none' : ''; s.classList.toggle('on', j <= i); s.classList.toggle('now', j === i); }); });
+    const b = $$('.pick button', el), set = i => { ph.dataset.shape = b[i].dataset.shape; b.forEach((x, j) => x.setAttribute('aria-pressed', i === j)); }; let n = 0, auto = !calm; b.forEach((x, i) => on(x, 'click', () => { auto = false; set(i); }));
+    const id = setInterval(() => { if (auto && live) set(n = (n + 1) % 3); }, 3600); page.timers.push(id);
+  },
+  '.compare'(el) {
+    const ba = $('.ba', el), r = $('input', el), set = x => ba.style.setProperty('--x', x + '%'); let touched = false; on(r, 'input', () => { touched = true; set(r.value); }); on(ba, 'pointermove', e => { if (e.pointerType !== 'mouse') return; touched = true; const b = ba.getBoundingClientRect(), x = clamp((e.clientX - b.left) / b.width) * 100; r.value = x; set(x); });
+    let live = false; see(el, x => { live = x; }, { threshold: .4 }); tick((dt, t) => { if (live && !touched && !calm) set(50 + 24 * Math.sin(t * .8)); });
+  },
+  '.thumbs'(el) {
+    const img = $('img', el), s = $('strong', el), b = $$('.pick button', el), o = [['T minus\nnothing', 1.25, '60% 80%'], ['Will it\nfly?', 1.05, '50% 60%'], ['14 days\nto here', 1.55, '58% 30%']]; let n = 0, auto = !calm, live = false;
+    const set = i => { n = i; s.textContent = o[i][0]; img.style.transform = `scale(${o[i][1]})`; img.style.objectPosition = o[i][2]; img.style.transformOrigin = '62% 55%'; s.classList.remove('swap'); void s.offsetWidth; s.classList.add('swap'); b.forEach((x, j) => x.setAttribute('aria-pressed', i === j)); };
+    b.forEach((x, i) => on(x, 'click', () => { auto = false; set(i); })); set(0); see(el, x => { live = x; }, { threshold: .4 }); page.timers.push(setInterval(() => { if (auto && live) set((n + 1) % 3); }, 3200));
+  },
+  '.who'(el, films) {
+    const f = films.get($('.film', el)), li = $$('li', el), names = f.d.imgs.split(','), pick = i => { if (li[i].classList.contains('on')) return; li.forEach((l, j) => l.classList.toggle('on', i === j)); if (f.cv) f.show(names[i], .3, .8); };
+    li.forEach((l, i) => ['pointerenter', 'focus', 'click'].forEach(ev => on(l, ev, () => pick(i))));
+  },
+  '.how'(how, films) {
+    const f = films.get($('.film', how)), li = $$('.steps li', how), names = f.d.imgs.split(','); let i = 0, id = 0;
+    const go = (n, hold) => { i = n; li.forEach((l, j) => { l.classList.toggle('on', j === n); $('button', l).setAttribute('aria-expanded', j === n); }); if (f.cv) f.show(names[n], .1, .6); if (hold) { clearInterval(id); how.classList.add('held'); } };
+    li.forEach((l, n) => on($('button', l), 'click', () => go(n, true))); see(how, x => { clearInterval(id); if (x && !how.classList.contains('held') && !calm) { go(i); id = setInterval(() => go((i + 1) % li.length), 6000); page.timers.push(id); } }, { threshold: .4 });
+  },
+  '.month'(el) {
+    const li = $$('.cal [data-do]', el), b = $('.month-note b', el), s = $('.month-note span', el); let auto = !calm, n = 0, live = false;
+    const set = l => { li.forEach(x => x.classList.toggle('on', x === l)); const d = $('span', l).textContent; b.textContent = d === 'Day one' ? d : d.startsWith('+') ? `Day ${+d.slice(1) + 1}` : `${d.slice(1)} ${d.slice(1) === '1' ? 'day' : 'days'} before`; s.textContent = l.dataset.do; };
+    li.forEach(l => ['pointerenter', 'focus', 'click'].forEach(ev => on(l, ev, () => { auto = false; set(l); }))); set(li[0]); see(el, x => { live = x; }, { threshold: .4 }); page.timers.push(setInterval(() => { if (auto && live) set(li[n = (n + 1) % li.length]); }, 1500));
+  },
+  '.chart'(el) {
+    const cv = $('canvas', el), c = cv.getContext('2d'), box = $('.notes', el), out = $('.note', el), notes = [[.02, '0:04', 'The first line held almost everyone. We keep opening like this.'], [.25, '1:40', 'A fifth of them left here. The introduction ran long, so next month it is shorter.'], [.52, '4:10', 'People went back to watch this again. It becomes next week’s clip.'], [.9, '7:30', 'Most who got this far stayed to the end. That is who we invite to the next one.']];
+    const curve = x => { let y = 1 - .1 * Math.min(1, x / .06); y -= .2 * span(x, .19, .29) ** .8; y -= .14 * span(x, .3, .5); y += .13 * Math.exp(-(((x - .53) / .028) ** 2)); y -= .09 * span(x, .58, .92); y -= .16 * span(x, .94, 1) ** 2; return y + .008 * Math.sin(x * 90) * Math.sin(x * 37); };
+    box.innerHTML = notes.map(n => `<button type="button" aria-pressed="false" style="left:clamp(1.9rem,${n[0] * 100}%,calc(100% - 1.9rem))">${n[1]}</button>`).join(''); const b = $$('button', box); let at = 0, aim = .02, cur = 0, grow = calm ? 1 : 0, live = false, dirty = true, W, H, k;
+    const size = () => { k = Math.min(devicePixelRatio || 1, 2, 2560 / innerWidth); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * k; cv.height = H * k; dirty = true; }; const set = i => { at = i; aim = notes[i][0]; b.forEach((x, j) => x.setAttribute('aria-pressed', i === j)); out.textContent = notes[i][2]; dirty = true; };
+    b.forEach((x, i) => on(x, 'click', () => { auto = false; set(i); })); let auto = !calm; on(cv, 'pointermove', e => { auto = false; const r = cv.getBoundingClientRect(), x = clamp((e.clientX - r.left) / r.width); const i = notes.reduce((m, n, j) => Math.abs(n[0] - x) < Math.abs(notes[m][0] - x) ? j : m, 0); if (i !== at) set(i); aim = x; dirty = true; });
+    size(); set(0); const ro = new ResizeObserver(size); ro.observe(cv); page.obs.push(ro); see(el, x => { live = x; }, { threshold: .3 }); page.timers.push(setInterval(() => { if (auto && live && grow > .95) set((at + 1) % 4); }, 4200));
+    tick(dt => { if ((!live && !calm) || (!dirty && grow === 1 && Math.abs(aim - cur) < .0005)) return; dirty = false; if (grow < 1) grow = Math.min(1, grow + dt * .7); cur += (aim - cur) * (calm ? 1 : .14); c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); const s = Math.max(6, W / 190), nx = Math.floor(W / s), ny = Math.floor(H / s), g = ease(grow);
+      for (let i = 0; i < nx; i++) { const x = (i + .5) / nx, top = curve(x) * .94 * clamp(g * 2.2 - x * 1.2), near = Math.max(0, 1 - Math.abs(x - cur) / .035); for (let j = 0; j < ny; j++) { const y = (j + .5) / ny; if (1 - y > top) continue; const e = 1 - (top - (1 - y)) / Math.max(.05, top), r = s * (.13 + .3 * e * e + .12 * near); c.globalAlpha = .2 + .5 * e * e + .5 * near; c.fillStyle = '#fff'; c.beginPath(); c.arc((i + .5) * s, (j + .5) * H / ny, r, 0, 6.283); c.fill(); } }
+      c.globalAlpha = 1; c.fillStyle = '#fff'; const px = cur * W, py = H * (1 - curve(cur) * .94 * g); c.fillRect(px - .75, py, 1.5, H - py); const f = parseFloat(getComputedStyle(el).fontSize); c.beginPath(); c.arc(px, py, f * .34, 0, 6.283); c.fill(); c.font = `500 ${f * 1.05}px Inter, sans-serif`; c.textAlign = px > W * .85 ? 'right' : 'left'; const lab = `${Math.round(Math.min(1, curve(cur)) * 100)}% still watching`; c.lineWidth = 6; c.strokeStyle = '#000'; const ty = Math.max(f * 1.2, py - f * .9); c.strokeText(lab, px + (c.textAlign === 'left' ? 2 : -2), ty); c.fillText(lab, px + (c.textAlign === 'left' ? 2 : -2), ty); });
+  },
+};
+/* Scroll progress through a tall section, 0 to 1 */
+function scrolled(el, fn) { let q = false; const run = () => { q = false; const b = el.getBoundingClientRect(); if (b.top < innerHeight && b.bottom > 0) fn(clamp(-b.top / (b.height - innerHeight))); }, ask = () => { if (!q) { q = true; requestAnimationFrame(run); } }; on(window, 'scroll', ask, { passive: true }); on(window, 'resize', ask); fn(0); run(); }
 
-/* ---------- What happens after you call ---------- */
-{ const how = $('.how'), f = film('.how .film'), li = $$('.steps li'), names = f.d.imgs.split(','); arrive('.how .film', .25); f.speed = .95; let i = 0, timer = 0; const go = (n, hold) => { i = n; li.forEach((l, j) => { l.classList.toggle('on', j === n); $('button', l).setAttribute('aria-expanded', j === n); }); f.show(names[n], .1, .6); if (hold) { clearInterval(timer); how.classList.add('held'); } }; li.forEach((l, n) => { $('button', l).setAttribute('aria-expanded', n === 0); $('button', l).addEventListener('click', () => go(n, true)); }); new IntersectionObserver(([e]) => { clearInterval(timer); if (e.isIntersecting && !how.classList.contains('held') && !calm) { go(i); timer = setInterval(() => go((i + 1) % li.length), 6000); } }, { threshold: .4 }).observe(how); }
+function mount() {
+  page = { ac: new AbortController(), obs: [], ticks: [], timers: [], films: new Map() };
+  if (BOOKING_URL) $$('[data-book]').forEach(a => { a.href = BOOKING_URL; a.target = '_blank'; a.rel = 'noopener'; });
+  $$('.film').forEach(el => page.films.set(el, new Film(el)));
+  for (const s in parts) $$(s).forEach(el => parts[s](el, page.films));
+  /* films inside ordinary cards resolve on arrival, then again under the pointer */
+  $$('.way').forEach(w => { const f = page.films.get($('.film', w)); see(w, x => { f.to = x ? 1 : 0; }, { threshold: .3 }); on(w, 'pointerenter', e => { if (e.pointerType === 'mouse' && !calm) { f.rev = .15; f.to = 1; } }); });
+  $$('.copy').forEach(b => on(b, 'click', async () => { const l = $('span', b), m = b.dataset.email, set = t => { l.textContent = t; l.dataset.t = t; }; try { await navigator.clipboard.writeText(m); set('Email copied'); setTimeout(() => set('Copy our email'), 2200); } catch { set(m); } }));
+  $$('#main .rv').forEach(t => { const sib = t.matches('.way, .cell') ? [...t.parentNode.children].indexOf(t) : t.matches('p') ? 1 : 0; t.style.setProperty('--n', sib); see(t, (x, e) => { if (x) t.classList.add('in'); }, { rootMargin: '0px 0px -10% 0px' }); });
+}
+function unmount() { page.ac.abort(); page.obs.forEach(o => o.disconnect()); page.timers.forEach(clearInterval); page.films.forEach(f => { if (f.v) { f.v.pause(); f.v.removeAttribute('src'); f.v.load(); } if (f.t) lens.free(f.t); }); page = null; }
 
-/* ---------- Copy email, reveals ---------- */
-$('#copy').addEventListener('click', async e => { const l = $('span', e.currentTarget), m = e.currentTarget.dataset.email, set = t => { l.textContent = t; l.dataset.t = t; }; try { await navigator.clipboard.writeText(m); set('Email copied'); setTimeout(() => set('Copy our email'), 2200); } catch { set(m); } });
-const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' });
-$$('.who h2, .ways > h2, .ways article, .how h2, .promise > *, .faq > *, .closing-copy').forEach(t => { t.classList.add('rv'); if (t.matches('article, .promise p')) t.style.setProperty('--n', [...t.parentNode.children].indexOf(t)); io.observe(t); });
+/* ---------- Shell: navigation, footer, and moving between pages without a reload ---------- */
+const nav = $('#nav'), burger = $('.burger'), wipe = $('.wipe'); $('#year').textContent = new Date().getFullYear();
+const menu = o => { nav.classList.toggle('open', o); burger.setAttribute('aria-expanded', o); document.documentElement.style.overflow = o ? 'hidden' : ''; };
+burger.addEventListener('click', () => menu(!nav.classList.contains('open')));
+addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.contains('open')) { menu(false); burger.focus(); } });
+let lastY = scrollY; addEventListener('scroll', () => { const y = scrollY; nav.classList.toggle('solid', y > innerHeight * .7); if (Math.abs(y - lastY) > 6) { nav.classList.toggle('away', y > lastY && y > innerHeight * .5 && !nav.classList.contains('open')); lastY = y; } }, { passive: true });
+const file = u => (u.split('#')[0].split('?')[0].split('/').pop() || 'index.html').replace(/^$/, 'index.html');
+let here = /\.html$/.test(file(location.pathname)) ? file(location.pathname) : 'index.html';
+const mine = ['index.html', 'launches.html', 'podcasts.html', 'distribution.html'], mark = () => $$('#menu a').forEach(a => { if (a.getAttribute('href') === here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+const jump = h => { const t = h && document.getElementById(h); if (t) t.scrollIntoView({ behavior: 'instant', block: 'start' }); else scrollTo({ top: 0, behavior: 'instant' }); };
+async function visit(name, hash, push = true) {
+  let html; wipe.classList.add('on'); const wait = new Promise(r => setTimeout(r, calm ? 0 : 380));
+  try { const r = await fetch(name); if (!r.ok) throw 0; html = await r.text(); } catch { location.href = name + (hash ? '#' + hash : ''); return; }
+  await wait; const doc = new DOMParser().parseFromString(html, 'text/html'); unmount(); $('#main').replaceWith(document.importNode($('#main', doc), true)); document.title = doc.title; here = name;
+  try { if (push) history.pushState({ name }, '', name + (hash ? '#' + hash : '')); } catch { /* the preview frame does not allow it */ }
+  mark(); mount(); jump(hash); nav.classList.remove('away', 'solid'); requestAnimationFrame(() => wipe.classList.remove('on')); $('#main').tabIndex = -1; $('#main').focus({ preventScroll: true });
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || a.target) return; const h = a.getAttribute('href'); if (/^(mailto|tel|https?):/.test(h)) return;
+  const [n, hash] = h.split('#'), name = n || here; if (!mine.includes(name)) return; menu(false);
+  if (name === here) { if (hash && document.getElementById(hash)) { e.preventDefault(); document.getElementById(hash).scrollIntoView({ behavior: calm ? 'instant' : 'smooth' }); } else if (!hash) { e.preventDefault(); scrollTo({ top: 0, behavior: calm ? 'instant' : 'smooth' }); } return; }
+  if (location.protocol === 'file:') return; e.preventDefault(); visit(name, hash);
+});
+addEventListener('popstate', () => { const n = file(location.pathname), name = mine.includes(n) ? n : 'index.html'; if (name !== here) visit(name, location.hash.slice(1), false); });
+
+/* The logo in the brand halftone. The dots swell under the pointer */
+{
+  const cv = $('.wordmark'), logo = new Image(); let pts = [], c, w = 0, h, g, mx = -999, my = -999, live = false;
+  const build = () => { const nw = cv.clientWidth; if (nw < 10 || nw === w) return; w = nw; h = w * 220 / 1287; const d = Math.min(devicePixelRatio || 1, 2, 2560 / innerWidth); cv.width = w * d; cv.height = h * d; c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); g = Math.max(3, w / 230); const nx = Math.floor(w / g), ny = Math.floor(h / g), o = document.createElement('canvas'); o.width = nx * 4; o.height = ny * 4; const x = o.getContext('2d', { willReadFrequently: true }); x.drawImage(logo, 0, 0, nx * 4, ny * 4); const a = x.getImageData(0, 0, nx * 4, ny * 4).data; pts = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let s = 0; for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) s += a[((j * 4 + v) * nx * 4 + i * 4 + u) * 4 + 3]; if (s > 500) pts.push([(i + .5) * g, (j + .5) * g, Math.sqrt(s / 4080)]); } draw(0); };
+  const draw = t => { c.clearRect(0, 0, w, h); c.fillStyle = '#fff'; const R = w * .11; for (const [x, y, s] of pts) { const k = clamp(1 - Math.hypot(x - mx, y - my) / R), m = .5 + .5 * Math.sin(x / w * 8 - t * .8 + y / h * 1.4), r = g * s * (w < 700 ? 1.5 : 1) * (.2 + .13 * m + .3 * k); c.globalAlpha = .28 + .4 * m + .5 * k; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); } };
+  logo.onload = () => { build(); new ResizeObserver(build).observe(cv); new IntersectionObserver(([e]) => { live = e.isIntersecting; }).observe(cv); (function run(ms) { if (live && !calm) draw(ms / 1000); requestAnimationFrame(run); })(0); }; logo.src = 'assets/logo.svg';
+  cv.addEventListener('pointermove', e => { const b = cv.getBoundingClientRect(); mx = e.clientX - b.left; my = e.clientY - b.top; }); cv.addEventListener('pointerleave', () => { mx = my = -999; });
+}
+mark(); mount();
